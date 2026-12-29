@@ -2,6 +2,7 @@ import { countPending, markSent, pendingRounds, saveRounds } from "./lib/db.js";
 import { isQuiet, nextReloadAt } from "./lib/guard.js";
 import { mergeSnapshot } from "./lib/merge.js";
 import { sendEvents, sendRounds } from "./lib/neon.js";
+import { colourOf } from "./lib/stats.js";
 
 const SEND_EVERY = 10 * 60_000;
 const SEND_AT_ONCE = 60;
@@ -23,8 +24,6 @@ const EMPTY = {
   events: [],
   frames: []
 };
-
-const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
 
 // One job at a time: Chrome can stop this worker whenever it is idle, so every job reads the state, changes it and saves it.
 let queue = Promise.resolve();

@@ -1,5 +1,8 @@
+import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
 import { QUIET } from "./lib/guard.js";
+import { colourOf } from "./lib/stats.js";
+import { createStudy } from "./study.js";
 
 const $ = (id) => document.getElementById(id);
 const COLOURS = [
@@ -11,20 +14,12 @@ const COVERED = /(^|\.)(888bets\.co\.mz|spribegaming\.com)$/;
 const number = new Intl.NumberFormat("pt-PT");
 const decimals = (value, digits = 2) => value.toFixed(digits);
 const clock = (ms) => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
 
 const ask = async (message) => {
   const reply = await chrome.runtime.sendMessage(message);
   if (!reply?.ok) throw new Error(reply?.error ?? "Sem resposta da extensão.");
   return reply;
 };
-
-function el(tag, { text, ...props } = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  if (text !== undefined) node.textContent = text;
-  node.append(...children);
-  return node;
-}
 
 function ago(ms) {
   const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -119,6 +114,30 @@ function show(data) {
   $("guard").checked = data.guard;
   $("delivery").textContent = delivery(data);
   $("deliver").hidden = !data.hasNeon;
+  study.update(total);
+}
+
+const study = createStudy();
+const tabs = [
+  [$("tab-collect"), $("collect")],
+  [$("tab-study"), $("study")]
+];
+function selectTab(chosen) {
+  for (const [tab, view] of tabs) {
+    tab.setAttribute("aria-selected", tab === chosen);
+    tab.tabIndex = tab === chosen ? 0 : -1;
+    view.hidden = tab !== chosen;
+  }
+  study.show(chosen === $("tab-study"));
+}
+for (const [i, [tab]] of tabs.entries()) {
+  tab.onclick = () => selectTab(tab);
+  tab.onkeydown = ({ key }) => {
+    if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+    const next = tabs[(i + 1) % tabs.length][0];
+    selectTab(next);
+    next.focus();
+  };
 }
 
 async function refresh() {

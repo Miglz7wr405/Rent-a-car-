@@ -25,6 +25,12 @@ body {
   min-width: 280px;
 }
 
+main { display: grid; gap: 10px; }
+
+nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+nav button { border: 0; background: none; color: var(--soft); font-weight: 600; }
+nav button[aria-selected="true"] { background: #2a2f39; color: var(--ink); }
+
 header, section {
   background: var(--card);
   border: 1px solid var(--line);
@@ -105,3 +111,38 @@ button:disabled { opacity: 0.5; cursor: default; }
 #allow-list button { overflow-wrap: anywhere; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#verdict { border-left-width: 4px; }
+#verdict[data-tone="none"] { border-left-color: var(--soft); }
+#verdict[data-tone="maybe"] { border-left-color: #d28e05; }
+#verdict h2 { font-size: 16px; margin-bottom: 4px; }
+#verdict ul { padding-left: 18px; }
+#verdict li { margin-top: 8px; }
+
+.money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.money label { color: var(--soft); font-size: 12.5px; }
+.money input { width: 100%; margin-top: 4px; padding: 7px 9px; border-radius: 9px; border: 1px solid #3a404c; background: var(--page); color: var(--ink); font: inherit; font-size: 15px; }
+
+.numbers { font-size: 12.5px; }
+.numbers th { padding-left: 8px; color: var(--soft); font-weight: 500; font-size: 11.5px; text-align: right; vertical-align: bottom; padding-bottom: 5px; line-height: 1.2; }
+.numbers th:first-child { text-align: left; padding-left: 0; }
+.numbers td { padding: 5px 0 5px 6px; border-top: 1px solid var(--line); color: var(--ink); width: auto; }
+.numbers td:first-child { padding-left: 0; }
+.numbers small { font-size: 11px; }
+.note { font-size: 12px; margin-top: 8px; }
+
+.pick button { all: unset; cursor: pointer; }
+.pick button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.pick small { display: block; }
+.pick .picked button { font-weight: 700; }
+.pick .picked td:first-child { box-shadow: inset 3px 0 var(--blue); padding-left: 9px; }
+
+#chart { position: relative; margin: 8px 0 12px; }
+#chart svg { display: block; width: 100%; overflow: visible; touch-action: none; }
+#chart text { fill: var(--soft); font-size: 11px; }
+#chart .end { fill: var(--ink); font-weight: 600; font-size: 12px; }
+#chart .start { stroke: #4a5160; stroke-dasharray: 3 4; }
+#chart .cross { stroke: #4a5160; }
+#chart .balance { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+#chart .marker { fill: var(--blue); stroke: var(--card); stroke-width: 2; }
+#chart .tip { position: absolute; top: -6px; right: 0; background: #2a2f39; color: var(--ink); border-radius: 7px; padding: 4px 8px; font-size: 12px; pointer-events: none; }

@@ -1,0 +1,60 @@
+// Opens the study view with a pretend night of rounds: node test/study.js [folder for screenshots]
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const root = resolve(import.meta.dirname, "..");
+const profile = mkdtempSync(join(tmpdir(), "aviator-"));
+const context = await chromium.launchPersistentContext(profile, {
+  channel: "chromium",
+  headless: true,
+  args: [`--disable-extensions-except=${root}`, `--load-extension=${root}`]
+});
+try {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  const panel = await context.newPage();
+  const errors = [];
+  panel.on("pageerror", (error) => errors.push(error.message));
+  await panel.setViewportSize({ width: 360, height: 1200 });
+  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html`);
+  const shot = (name) => process.argv[2] && panel.screenshot({ path: join(process.argv[2], `${name}.png`), fullPage: true });
+
+  await panel.getByRole("tab", { name: "Estudo" }).click();
+  await panel.getByText("Ainda é cedo para concluir").waitFor();
+  await shot("study-empty");
+
+  const wins = await panel.evaluate(async () => {
+    const { markSent } = await import("./lib/db.js");
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const rounds = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx, m: Math.max(1, Math.floor(97 / (1 - next())) / 100) }));
+    await markSent(rounds);
+    return rounds.filter(({ m }) => m >= 2).length;
+  });
+  await panel.getByRole("tab", { name: "Recolha" }).click();
+  await panel.getByRole("tab", { name: "Estudo" }).click();
+  await panel.getByText("Sem vantagem encontrada").waitFor();
+  await panel.getByLabel("Dinheiro no início (MZN)").fill("5000");
+  const row = panel.locator("#strategies tr", { hasText: "Sempre 2x" });
+  const cells = (await row.locator("td").allTextContents()).map((text) => text.replace(/\s/g, ""));
+  const result = (2 * wins - 1200) * 5;
+  assert.equal(cells[1], "1200");
+  assert.equal(cells[3], `${result > 0 ? "+" : "−"}${Math.abs(result)}`);
+  await panel.locator("#chart svg").hover({ position: { x: 120, y: 50 } });
+  await panel.getByText(/^Ronda \d/).waitFor();
+  await shot("study");
+
+  await panel.getByRole("button", { name: "2x a dobrar quando perde" }).click();
+  await panel.getByLabel("Dinheiro no início (MZN)").fill("300");
+  await panel.getByText(/não chegou para a aposta da ronda/).waitFor();
+  await shot("study-broke");
+  assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  assert.deepEqual(errors, []);
+  console.log("ok study view", { result });
+} finally {
+  await context.close();
+  rmSync(profile, { recursive: true, force: true });
+}

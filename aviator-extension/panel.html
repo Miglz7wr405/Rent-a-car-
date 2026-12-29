@@ -15,48 +15,92 @@
       </div>
     </header>
 
-    <section id="allow" hidden>
-      <h2>O jogo está noutro endereço</h2>
-      <p>Autoriza o endereço do Aviator e depois atualiza a página do jogo (F5).</p>
-      <div id="allow-list"></div>
-    </section>
+    <nav role="tablist" aria-label="Vistas">
+      <button type="button" role="tab" id="tab-collect" aria-controls="collect" aria-selected="true">Recolha</button>
+      <button type="button" role="tab" id="tab-study" aria-controls="study" aria-selected="false">Estudo</button>
+    </nav>
 
-    <section class="total">
-      <p class="figure" id="total">0</p>
-      <p class="caption">rondas guardadas <span id="live"></span></p>
-      <div class="share" id="share" aria-hidden="true"></div>
-      <table>
-        <thead class="sr">
-          <tr><th>Cor</th><th>Rondas</th><th>Parte</th></tr>
-        </thead>
-        <tbody id="colours"></tbody>
-      </table>
-    </section>
+    <main id="collect" role="tabpanel" aria-labelledby="tab-collect">
+      <section id="allow" hidden>
+        <h2>O jogo está noutro endereço</h2>
+        <p>Autoriza o endereço do Aviator e depois atualiza a página do jogo (F5).</p>
+        <div id="allow-list"></div>
+      </section>
 
-    <section id="last" hidden>
-      <h2>Última ronda</h2>
-      <dl id="last-facts"></dl>
-    </section>
+      <section class="total">
+        <p class="figure" id="total">0</p>
+        <p class="caption">rondas guardadas <span id="live"></span></p>
+        <div class="share" id="share" aria-hidden="true"></div>
+        <table>
+          <thead class="sr">
+            <tr><th>Cor</th><th>Rondas</th><th>Parte</th></tr>
+          </thead>
+          <tbody id="colours"></tbody>
+        </table>
+      </section>
 
-    <section id="recent-box" hidden>
-      <h2>Últimas rondas <span>a mais nova primeiro</span></h2>
-      <ol id="recent"></ol>
-    </section>
+      <section id="last" hidden>
+        <h2>Última ronda</h2>
+        <dl id="last-facts"></dl>
+      </section>
 
-    <section class="controls">
-      <label class="switch">
-        <span><strong>Vigiar a noite toda</strong><small>Mantém o PC acordado e recarrega o jogo se ele parar.</small></span>
-        <input type="checkbox" id="guard" role="switch" />
-      </label>
-      <div class="row">
-        <p id="delivery"></p>
-        <button id="deliver" type="button">Enviar agora</button>
-      </div>
-      <div class="row">
-        <p>Cópia de tudo num ficheiro.</p>
-        <button id="export" type="button">Guardar cópia</button>
-      </div>
-    </section>
+      <section id="recent-box" hidden>
+        <h2>Últimas rondas <span>a mais nova primeiro</span></h2>
+        <ol id="recent"></ol>
+      </section>
+
+      <section class="controls">
+        <label class="switch">
+          <span><strong>Vigiar a noite toda</strong><small>Mantém o PC acordado e recarrega o jogo se ele parar.</small></span>
+          <input type="checkbox" id="guard" role="switch" />
+        </label>
+        <div class="row">
+          <p id="delivery"></p>
+          <button id="deliver" type="button">Enviar agora</button>
+        </div>
+        <div class="row">
+          <p>Cópia de tudo num ficheiro.</p>
+          <button id="export" type="button">Guardar cópia</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="study" role="tabpanel" aria-labelledby="tab-study" hidden>
+      <section id="verdict">
+        <h2 id="verdict-title">A estudar…</h2>
+        <p id="verdict-detail"></p>
+        <ul id="verdict-list"></ul>
+      </section>
+
+      <section class="money">
+        <label>Aposta (MZN)<input id="stake" type="number" min="1" step="1" inputmode="numeric" /></label>
+        <label>Dinheiro no início (MZN)<input id="bank" type="number" min="1" step="50" inputmode="numeric" /></label>
+      </section>
+
+      <section>
+        <h2>Chances medidas</h2>
+        <table class="numbers">
+          <thead>
+            <tr><th>Sair em</th><th>Acerta</th><th>Tem de acertar</th><th>Ganhas</th><th>Média</th></tr>
+          </thead>
+          <tbody id="chances"></tbody>
+        </table>
+        <p class="note">"Tem de acertar" é a chance mínima para não perder dinheiro. "Média" é o que ganhas ou perdes por aposta.</p>
+      </section>
+
+      <section>
+        <h2>Treino com dinheiro fictício</h2>
+        <p class="note" id="chart-title"></p>
+        <div id="chart"></div>
+        <table class="numbers pick">
+          <thead>
+            <tr><th>Jogada</th><th>Apostas</th><th>Acertos</th><th>Resultado</th></tr>
+          </thead>
+          <tbody id="strategies"></tbody>
+        </table>
+        <p class="note">Como se tivesses jogado nas rondas recolhidas, pela ordem em que saíram. Toca numa jogada para ver o gráfico.</p>
+      </section>
+    </main>
 
     <script type="module" src="panel.js"></script>
   </body>
