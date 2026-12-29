@@ -2,51 +2,116 @@
   if (globalThis.__aviatorCollector) return;
   globalThis.__aviatorCollector = true;
 
-  const { readHistory, readBetting } = globalThis.AviatorRead;
-  let watched = null;
-  let betting = null;
-  let lastKey = "";
-  let lastSent = 0;
+  const { readHistory, readTable, readTopBets, readDisconnect } = globalThis.AviatorRead;
+  const { createRecorder, summarize } = globalThis.AviatorRecord;
 
-  function send(message) {
+  const CHECK_EVERY = 200;
+  const SETTLE = 1200; // the last cash-outs reach the screen just after the crash
+  const HEARTBEAT = 20_000;
+  const MIN_HISTORY = 5;
+
+  const guess = !location.hostname.endsWith("888bets.co.mz");
+  const recorder = createRecorder();
+  const outbox = [];
+  let sending = false;
+  let watching = false;
+  let lastCheck = 0;
+  let lastSent = 0;
+  let lastKey = "";
+  let lastNotice = "";
+  let closing = null;
+  let trailing = null;
+
+  async function send(message) {
+    outbox.push(message);
+    lastSent = Date.now();
+    if (sending) return;
+    sending = true;
     try {
-      chrome.runtime.sendMessage(message).catch(() => {});
+      while (outbox.length) {
+        const reply = await chrome.runtime.sendMessage(outbox[0]);
+        if (!reply?.ok) break;
+        outbox.shift();
+      }
     } catch {
-      observer.disconnect();
-      clearInterval(timer);
+      if (!chrome.runtime?.id) stop();
+    } finally {
+      sending = false;
     }
+  }
+
+  function notice(message) {
+    const key = JSON.stringify(message);
+    if (key !== lastNotice) send(message);
+    lastNotice = key;
+  }
+
+  function closeRound() {
+    if (!closing) return;
+    clearTimeout(closing.timer);
+    const { values, round, topBets } = closing;
+    closing = null;
+    send({ type: "history", values, at: round.crashedAt, round: { ...summarize(round), topBets } });
   }
 
   function check() {
-    const history = readHistory(document);
-    if (history && history.node !== watched) {
-      watched = history.node;
-      observer.disconnect();
-      observer.observe(watched, { childList: true, subtree: true, characterData: true });
-      for (const selector of ["app-total-win-widget", "app-active-players-widget"]) {
-        const el = document.querySelector(selector);
-        if (el) observer.observe(el, { childList: true, subtree: true, characterData: true });
-      }
+    clearTimeout(trailing);
+    trailing = null;
+    const at = (lastCheck = Date.now());
+    const values = readHistory(document, { guess });
+    if (values.length < MIN_HISTORY) return false;
+
+    const table = readTable(document);
+    const key = values.join();
+    if (key === lastKey) {
+      recorder.observe(table, at);
+      if (closing && at - closing.round.crashedAt > SETTLE) closeRound();
+      return true;
     }
-    if (history?.values.length) {
-      const key = history.values.join();
-      const changed = key !== lastKey;
-      if (changed || Date.now() - lastSent > 20_000) {
-        send({ type: "history", values: history.values, betting: changed && lastKey ? betting : null, at: Date.now() });
-        lastSent = Date.now();
-      }
-      if (changed) betting = null;
-      lastKey = key;
+    closeRound();
+    if (lastKey) {
+      recorder.observe(table, at);
+      closing = { values, round: recorder.crash(at), topBets: readTopBets(document), timer: setTimeout(closeRound, SETTLE) };
+    } else {
+      recorder.observe(table, at);
+      send({ type: "history", values, at, round: null });
     }
-    betting = readBetting(document) ?? betting;
+    lastKey = key;
+    return true;
   }
 
-  const observer = new MutationObserver(check);
-  const timer = setInterval(() => {
-    if (watched && !watched.isConnected) watched = null;
-    check();
-    const frames = [...document.querySelectorAll("iframe[src^='https://']")].map((f) => new URL(f.src).origin);
-    if (frames.length) send({ type: "frames", origins: [...new Set(frames)] });
-  }, 3000);
-  check();
+  function onChange() {
+    if (Date.now() - lastCheck >= CHECK_EVERY) check();
+    else trailing ??= setTimeout(check, CHECK_EVERY);
+  }
+
+  const observer = new MutationObserver(onChange);
+
+  function tick() {
+    const found = check();
+    if (found && !watching) {
+      watching = true;
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    const reason = readDisconnect(document);
+    if (reason) return notice({ type: "disconnected", reason });
+    if (found) {
+      lastNotice = "";
+      if (Date.now() - lastSent > HEARTBEAT && !closing) {
+        send({ type: "history", values: readHistory(document, { guess }), at: Date.now(), round: null });
+      }
+      return;
+    }
+    const origins = [...document.querySelectorAll("iframe[src^='https://']")].map((frame) => new URL(frame.src).origin);
+    if (origins.length) notice({ type: "frames", origins: [...new Set(origins)].sort() });
+  }
+
+  function stop() {
+    observer.disconnect();
+    clearInterval(timer);
+    clearTimeout(trailing);
+  }
+
+  const timer = setInterval(tick, 2000);
+  tick();
 })();

@@ -1,66 +1,69 @@
+// Reads what the game shows on screen. Never clicks, types or touches the page.
 globalThis.AviatorRead = (() => {
-  const MULTIPLIER = /^(\d{1,3}(?:[ ,]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*x$/i;
+  const clean = (text) => String(text ?? "").replace(/\u00a0/g, " ").trim();
+
+  function parseNumber(text) {
+    const value = clean(text).replace(/[, ]/g, "");
+    return /^\d+(\.\d+)?$/.test(value) ? Number(value) : null;
+  }
 
   function parseMultiplier(text) {
-    const match = MULTIPLIER.exec(String(text).replace(/\u00a0/g, " ").trim());
-    if (!match) return null;
-    const value = Number(`${match[1].replace(/[ ,]/g, "")}.${match[2] ?? "0"}`);
-    return value >= 1 ? value : null;
-  }
-
-  function parseBets(text) {
-    const match = /^([\d., ]+)\/([\d., ]+)$/.exec(String(text).replace(/\u00a0/g, " ").trim());
-    if (!match) return null;
-    const [open, total] = [match[1], match[2]].map((n) => Number(n.replace(/\D/g, "")));
-    return { open, total };
-  }
-
-  function parseCount(text) {
-    const digits = String(text ?? "").replace(/\D/g, "");
-    return digits ? Number(digits) : null;
+    const match = /^([\d, ]+(?:\.\d+)?)\s*x$/i.exec(clean(text));
+    const value = match ? parseNumber(match[1]) : null;
+    return value !== null && value >= 1 ? value : null;
   }
 
   const readItems = (elements) => elements.map((el) => parseMultiplier(el.textContent)).filter((v) => v !== null);
 
+  // Fallback for a game version with other class names: the block made almost only of multipliers.
   function findByShape(doc) {
-    const leaves = [...doc.querySelectorAll("div,span,a,li,button")].filter(
-      (el) => el.childElementCount === 0 && el.textContent.length < 16 && parseMultiplier(el.textContent) !== null
-    );
     const groups = new Map();
-    for (const leaf of leaves) {
+    for (const leaf of doc.querySelectorAll("div,span,a,li,button")) {
+      if (leaf.childElementCount || leaf.textContent.length > 15 || parseMultiplier(leaf.textContent) === null) continue;
       for (let node = leaf.parentElement, up = 0; node && up < 3; node = node.parentElement, up++) {
-        groups.set(node, [...(groups.get(node) ?? []), leaf]);
+        if (!groups.has(node)) groups.set(node, []);
+        groups.get(node).push(leaf);
       }
     }
-    let best = null;
+    let best = [];
     for (const [node, items] of groups) {
-      const inner = items.reduce((sum, el) => sum + el.textContent.trim().length, 0);
-      const outer = node.textContent.replace(/\s+/g, "").length;
-      if (items.length < 8 || inner / outer < 0.9) continue;
-      if (!best || items.length > best.items.length) best = { node, items };
+      const inner = items.reduce((sum, el) => sum + clean(el.textContent).length, 0);
+      if (items.length >= 8 && items.length > best.length && inner / node.textContent.replace(/\s+/g, "").length > 0.9) {
+        best = items;
+      }
     }
-    return best;
+    return readItems(best);
   }
 
   // Newest round first, which is the order the game itself keeps.
-  function readHistory(doc) {
-    const blocks = [...doc.querySelectorAll(".payouts-block")]
-      .map((node) => ({ node, values: readItems([...node.querySelectorAll(".payout")]) }))
-      .sort((a, b) => b.values.length - a.values.length);
-    if (blocks[0]?.values.length) return blocks[0];
-    const guess = findByShape(doc);
-    return guess ? { node: guess.node, values: readItems(guess.items) } : null;
+  function readHistory(doc, { guess = false } = {}) {
+    const lists = [...doc.querySelectorAll(".payouts-block")].map((node) => readItems([...node.querySelectorAll(".payout")]));
+    const longest = lists.reduce((a, b) => (b.length > a.length ? b : a), []);
+    return longest.length || !guess ? longest : findByShape(doc);
   }
 
-  function readBetting(doc) {
-    const bets = parseBets(doc.querySelector("app-total-win-widget .bets-count")?.textContent ?? "");
-    // Before take-off every bet is still open; once they differ the flight has begun and the numbers leak the result.
-    if (!bets || bets.total === 0 || bets.open !== bets.total) return null;
+  function readTable(doc) {
+    const bets = /^([\d, ]+)\/([\d, ]+)$/.exec(clean(doc.querySelector("app-total-win-widget .bets-count")?.textContent));
+    if (!bets) return null;
     return {
-      bets: bets.total,
-      players: parseCount(doc.querySelector("app-active-players-widget .player-count")?.textContent)
+      open: parseNumber(bets[1]),
+      total: parseNumber(bets[2]),
+      paid: parseNumber(doc.querySelector("app-total-win-widget .cashout-value")?.textContent) ?? 0,
+      players: parseNumber(doc.querySelector("app-active-players-widget .player-count")?.textContent)
     };
   }
 
-  return { parseMultiplier, parseBets, readHistory, readBetting };
+  // [amount, cash-out multiplier or null]. Names and photos of other players are left out on purpose.
+  function readTopBets(doc) {
+    return [...doc.querySelectorAll("app-bets-list-item")]
+      .map((row) => [
+        parseNumber(row.querySelector("app-bet-amount")?.textContent),
+        parseMultiplier(row.querySelector(".bet-list-item-column.x")?.textContent)
+      ])
+      .filter(([amount]) => amount !== null);
+  }
+
+  const readDisconnect = (doc) => clean(doc.querySelector("app-disconnect-message .alert")?.textContent).slice(0, 200) || null;
+
+  return { parseNumber, parseMultiplier, readHistory, readTable, readTopBets, readDisconnect };
 })();

@@ -2,20 +2,20 @@ const MIN_OVERLAP = 5;
 const TAIL = 80;
 const MAX_STREAMS = 12;
 
-const endsWith = (list, end, part) => {
+// How many items match when list[0..end] and part are lined up by their last item; 0 if any differs.
+function overlap(list, end, part) {
   const size = Math.min(end, part.length);
-  for (let i = 1; i <= size; i++) if (list[end - i] !== part[part.length - i]) return false;
+  for (let i = 1; i <= size; i++) if (list[end - i] !== part[part.length - i]) return 0;
   return size;
-};
+}
 
+// Both lists run oldest to newest. Returns the rounds missing from tail, or null if the lists do not meet.
 export function newRounds(tail, seen) {
-  const need = Math.min(MIN_OVERLAP, tail.length);
-  if (need === 0) return null;
-  for (let added = 0; seen.length - added >= need; added++) {
-    if (endsWith(seen, seen.length - added, tail) >= need) return seen.slice(seen.length - added);
+  for (let added = 0; seen.length - added >= MIN_OVERLAP; added++) {
+    if (overlap(seen, seen.length - added, tail) >= MIN_OVERLAP) return seen.slice(seen.length - added);
   }
-  for (let behind = 1; behind <= 10 && tail.length - behind >= need; behind++) {
-    if (endsWith(tail, tail.length - behind, seen) >= need) return [];
+  for (let behind = 1; behind <= 10 && tail.length - behind >= MIN_OVERLAP; behind++) {
+    if (overlap(tail, tail.length - behind, seen) >= MIN_OVERLAP) return [];
   }
   return null;
 }
@@ -39,7 +39,7 @@ export function mergeSnapshot(streams, newestFirst, { at, newId }) {
       streamId: stream.id,
       firstIndex: stream.next,
       added,
-      live: added.length === 1 && at - stream.at < 180_000
+      isNew: false
     };
   }
   const stream = { id: newId(), at, next: seen.length, tail: seen.slice(-TAIL) };
@@ -48,6 +48,6 @@ export function mergeSnapshot(streams, newestFirst, { at, newId }) {
     streamId: stream.id,
     firstIndex: 0,
     added: seen,
-    live: false
+    isNew: true
   };
 }

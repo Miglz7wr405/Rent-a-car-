@@ -8,7 +8,10 @@ function open() {
       store.createIndex("pending", "pending");
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      opening = undefined;
+      reject(request.error);
+    };
   });
   return opening;
 }
@@ -29,10 +32,10 @@ export const saveRounds = (rounds) =>
   });
 
 export const allRounds = () => run("readonly", (store) => store.getAll());
-export const countRounds = () => run("readonly", (store) => store.count());
 export const countPending = () => run("readonly", (store) => store.index("pending").count());
 export const pendingRounds = (limit) => run("readonly", (store) => store.index("pending").getAll(1, limit));
 
+// Rounds stay on this computer after they are sent; only the "still to send" mark goes away.
 export const markSent = (rounds) =>
   run("readwrite", (store) => {
     for (const { pending, ...round } of rounds) store.put(round);

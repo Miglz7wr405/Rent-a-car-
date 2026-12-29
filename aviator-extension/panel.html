@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aviator · Recolha</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header id="status" data-tone="idle">
+      <span class="lamp" aria-hidden="true"></span>
+      <div>
+        <h1 id="status-title">A abrir…</h1>
+        <p id="status-detail"></p>
+      </div>
+    </header>
+
+    <section id="allow" hidden>
+      <h2>O jogo está noutro endereço</h2>
+      <p>Autoriza o endereço do Aviator e depois atualiza a página do jogo (F5).</p>
+      <div id="allow-list"></div>
+    </section>
+
+    <section class="total">
+      <p class="figure" id="total">0</p>
+      <p class="caption">rondas guardadas <span id="live"></span></p>
+      <div class="share" id="share" aria-hidden="true"></div>
+      <table>
+        <thead class="sr">
+          <tr><th>Cor</th><th>Rondas</th><th>Parte</th></tr>
+        </thead>
+        <tbody id="colours"></tbody>
+      </table>
+    </section>
+
+    <section id="last" hidden>
+      <h2>Última ronda</h2>
+      <dl id="last-facts"></dl>
+    </section>
+
+    <section id="recent-box" hidden>
+      <h2>Últimas rondas <span>a mais nova primeiro</span></h2>
+      <ol id="recent"></ol>
+    </section>
+
+    <section class="controls">
+      <label class="switch">
+        <span><strong>Vigiar a noite toda</strong><small>Mantém o PC acordado e recarrega o jogo se ele parar.</small></span>
+        <input type="checkbox" id="guard" role="switch" />
+      </label>
+      <div class="row">
+        <p id="delivery"></p>
+        <button id="deliver" type="button">Enviar agora</button>
+      </div>
+      <div class="row">
+        <p>Cópia de tudo num ficheiro.</p>
+        <button id="export" type="button">Guardar cópia</button>
+      </div>
+    </section>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

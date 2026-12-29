@@ -1,0 +1,151 @@
+import { allRounds } from "./lib/db.js";
+import { QUIET } from "./lib/guard.js";
+
+const $ = (id) => document.getElementById(id);
+const COLOURS = [
+  ["blue", "Azul (menos de 2x)"],
+  ["purple", "Roxo (2x a 10x)"],
+  ["pink", "Rosa (10x ou mais)"]
+];
+const COVERED = /(^|\.)(888bets\.co\.mz|spribegaming\.com)$/;
+const number = new Intl.NumberFormat("pt-PT");
+const decimals = (value, digits = 2) => value.toFixed(digits);
+const clock = (ms) => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
+
+const ask = async (message) => {
+  const reply = await chrome.runtime.sendMessage(message);
+  if (!reply?.ok) throw new Error(reply?.error ?? "Sem resposta da extensão.");
+  return reply;
+};
+
+function el(tag, { text, ...props } = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  if (text !== undefined) node.textContent = text;
+  node.append(...children);
+  return node;
+}
+
+function ago(ms) {
+  const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (seconds < 90) return `há ${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? `há ${minutes} min` : `há ${Math.round(minutes / 60)} h`;
+}
+
+function status({ open, disconnected, lastRoundAt, reloads }) {
+  if (!open) {
+    return ["idle", "À espera do Aviator", "Abre o Aviator neste Chrome. Se já estava aberto, atualiza a página (F5)."];
+  }
+  if (disconnected) return ["bad", "O jogo desligou", `Vou recarregar. Tentativas: ${reloads.count}.`];
+  if (Date.now() - lastRoundAt > QUIET) return ["bad", "Sem rondas novas", `A última foi ${ago(lastRoundAt)}. Tentativas: ${reloads.count}.`];
+  return ["good", "A recolher", `Última ronda ${ago(lastRoundAt)}. Não mexas na página do jogo.`];
+}
+
+function delivery({ hasNeon, waiting, sent }) {
+  if (!hasNeon) return `Sem chave do Neon: tudo fica neste PC (${number.format(waiting)}).`;
+  if (sent.error) return `O envio falhou: ${sent.error} Nada se perde; volto a tentar.`;
+  if (!sent.at) return "Ainda não enviei nada.";
+  return waiting ? `Enviado às ${clock(sent.at)}. ${number.format(waiting)} à espera.` : `Tudo enviado às ${clock(sent.at)}.`;
+}
+
+function showAllow({ open, frames }) {
+  const hosts = open ? [] : frames.filter((origin) => !COVERED.test(new URL(origin).hostname));
+  $("allow").hidden = !hosts.length;
+  if ($("allow-list").dataset.key === hosts.join()) return;
+  $("allow-list").dataset.key = hosts.join();
+  $("allow-list").replaceChildren(
+    ...hosts.map((origin) =>
+      el("button", {
+        type: "button",
+        text: `Autorizar ${new URL(origin).hostname}`,
+        onclick: async ({ target }) => {
+          if (!(await chrome.permissions.request({ origins: [`${origin}/*`] }))) return;
+          await ask({ type: "allow", origin });
+          target.disabled = true;
+          target.textContent = "Autorizado. Atualiza a página do jogo (F5).";
+        }
+      })
+    )
+  );
+}
+
+function showLast(round) {
+  $("last").hidden = !round;
+  if (!round) return;
+  const facts = [["Multiplicador", `${decimals(round.m)}x`]];
+  if (round.live && round.bets) {
+    facts.push(
+      ["Apostas", number.format(round.bets)],
+      ["Ainda dentro na queda", `${number.format(round.open)} (${Math.round((100 * round.open) / round.bets)}%)`],
+      ["Total pago", `${number.format(Math.round(round.paid))} MZN`]
+    );
+  }
+  $("last-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
+}
+
+function show(data) {
+  const [tone, title, detail] = status(data);
+  $("status").dataset.tone = tone;
+  $("status-title").textContent = title;
+  $("status-detail").textContent = detail;
+
+  const total = COLOURS.reduce((sum, [key]) => sum + data.tally[key], 0);
+  $("total").textContent = number.format(total);
+  $("live").textContent = data.tally.live ? `· ${number.format(data.tally.live)} vistas ao vivo` : "";
+  $("share").replaceChildren(
+    ...COLOURS.filter(([key]) => data.tally[key]).map(([key]) => {
+      const part = el("i", { className: key });
+      part.style.flex = data.tally[key];
+      return part;
+    })
+  );
+  $("colours").replaceChildren(
+    ...COLOURS.map(([key, name]) =>
+      el(
+        "tr",
+        {},
+        el("td", {}, el("span", { className: `key ${key}` }), name),
+        el("td", { text: number.format(data.tally[key]) }),
+        el("td", { text: total ? `${decimals((100 * data.tally[key]) / total, 1).replace(".", ",")}%` : "–" })
+      )
+    )
+  );
+
+  showAllow(data);
+  showLast(data.lastRound);
+  $("recent-box").hidden = !data.recent.length;
+  $("recent").replaceChildren(...data.recent.map((m) => el("li", { className: colourOf(m), text: `${decimals(m)}x` })));
+  $("guard").checked = data.guard;
+  $("delivery").textContent = delivery(data);
+  $("deliver").hidden = !data.hasNeon;
+}
+
+async function refresh() {
+  try {
+    show(await ask({ type: "summary" }));
+  } catch (error) {
+    $("status").dataset.tone = "bad";
+    $("status-title").textContent = "A extensão não respondeu";
+    $("status-detail").textContent = error.message;
+  }
+}
+
+$("guard").onchange = ({ target }) => ask({ type: "guard", on: target.checked }).then(refresh);
+
+$("deliver").onclick = async ({ target }) => {
+  target.disabled = true;
+  await ask({ type: "deliver" }).catch(() => {});
+  target.disabled = false;
+  refresh();
+};
+
+$("export").onclick = async () => {
+  const rounds = (await allRounds()).map(({ pending, ...round }) => round);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(rounds)], { type: "application/json" }));
+  el("a", { href: url, download: `aviator-${new Date().toISOString().slice(0, 10)}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+};
+
+refresh();
+setInterval(refresh, 2000);

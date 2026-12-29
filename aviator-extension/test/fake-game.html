@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- Stand-in for the Aviator screen, with the element names used by the real game client. -->
+<html>
+  <head><meta charset="utf-8" /></head>
+  <body>
+    <app-game>
+      <app-stats-widget>
+        <div class="stats">
+          <div class="payouts-wrapper"><div class="payouts-block" id="strip"></div></div>
+          <app-stats-dropdown><div class="wrapper"><div class="header"><div class="text">Histórico da ronda</div></div><div class="payouts-block" id="drop"></div></div></app-stats-dropdown>
+        </div>
+      </app-stats-widget>
+      <app-play-board><canvas></canvas><app-active-players-widget><div class="wrapper"><div class="player-count"></div></div></app-active-players-widget></app-play-board>
+      <app-bet-control><button class="btn-success" id="bet">Aposta 5.00 MZN</button></app-bet-control>
+      <app-bets-widget>
+        <app-total-win-widget><div class="total-win-container"><div class="header"><span class="cashout-value"></span></div><div class="stats"><div class="bets"><span class="bets-count"></span><span class="bets-label"> Apostas</span></div></div></div></app-total-win-widget>
+        <app-bets-list id="list"></app-bets-list>
+      </app-bets-widget>
+    </app-game>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const seedText = params.get("room") ?? "a";
+      const $ = (q) => document.querySelector(q);
+      const money = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const draw = () => Math.max(1, Math.floor(97 / (1 - Math.random())) / 100);
+
+      window.touched = [];
+      for (const type of ["click", "pointerdown", "mousedown", "keydown", "input", "submit"])
+        addEventListener(type, (e) => touched.push(type), true);
+
+      // The room keeps its rounds while the page is away, like the real server does.
+      const store = `room-${seedText}`;
+      const load = () => JSON.parse(localStorage.getItem(store) ?? "null");
+      const save = (rounds) => localStorage.setItem(store, JSON.stringify(rounds));
+      const rounds = load() ?? Array.from({ length: 60 }, () => ({ m: draw() }));
+      for (let i = 0; i < Number(params.get("missed") ?? 0); i++) rounds.push({ m: draw() });
+      save(rounds);
+
+      const showHistory = () => {
+        const items = rounds.slice(-60).reverse().map(({ m }) => `<!----><div class="payout"> ${money(m)}x </div>`).join("");
+        $("#strip").innerHTML = items;
+        $("#drop").innerHTML = items;
+      };
+      const showTable = (t) => {
+        $(".bets-count").textContent = `${t.open.toLocaleString("en-US")}/${t.total.toLocaleString("en-US")}`;
+        $(".cashout-value").textContent = money(t.paid);
+        $(".player-count").textContent = t.players.toLocaleString("en-US");
+      };
+      const showList = (rows) => {
+        $("#list").innerHTML = rows
+          .map(([a, x]) => `<app-bets-list-item><div class="bet-list-item"><div class="bet-list-item-column player"><div class="username">2***7</div></div><div class="bet-list-item-column bet"><app-bet-amount> ${money(a)} </app-bet-amount></div><div class="bet-list-item-column x">${x ? `<div class="payout-x"> ${money(x)}x </div>` : ""}</div><div class="bet-list-item-column win">${x ? money(a * x) : ""}</div></div></app-bets-list-item>`)
+          .join("");
+      };
+
+      async function play() {
+        showHistory();
+        for (let n = 0; !window.halt; n++) {
+          const t = { open: 0, total: 0, paid: 0, players: 0 };
+          const list = Array.from({ length: 12 }, (_, i) => [1000 - i * 50, null]);
+          showTable(t);
+          showList([]);
+          for (let i = 0; i < 4; i++) {
+            await wait(180);
+            t.total = t.open += 300 + Math.floor(Math.random() * 200);
+            if (i === 2) t.total = t.open -= 3; // somebody cancels a bet
+            t.players = Math.floor(t.total * 0.7);
+            showTable(t);
+            showList(list);
+          }
+          await wait(250);
+          const m = n % 9 === 8 ? 1 : draw();
+          for (let i = 0; m > 1 && i < 4; i++) {
+            await wait(150);
+            const out = Math.floor(t.open * 0.3);
+            t.open -= out;
+            t.paid += out * 12.5;
+            list[i][1] = 1.01;
+            showTable(t);
+            showList(list);
+          }
+          await wait(120);
+          rounds.push({ m, ...t, watched: true });
+          save(rounds);
+          showHistory();
+          await wait(n % 2 ? 500 : 1700);
+        }
+      }
+
+      window.disconnect = () => {
+        window.halt = true;
+        document.body.innerHTML = `<app-disconnect-message><div class="wrapper"><div class="disconn-icon"></div><div class="alert"><span class="text">Foi desligado. Verifique a ligação e atualize o seu browser.</span></div></div></app-disconnect-message>`;
+      };
+      play();
+    </script>
+  </body>
+</html>

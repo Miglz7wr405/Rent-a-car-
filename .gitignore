@@ -12,3 +12,6 @@ prisma/dev.db-journal
 public/uploads
 coverage
 .pnpm-debug.log
+
+# Neon key of the Aviator extension
+aviator-extension/config.json
