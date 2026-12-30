@@ -2,6 +2,7 @@ import { showColours } from "./colours.js";
 import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
 import {
+  challenge,
   chances,
   coloursAfter,
   createTipster,
@@ -19,6 +20,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const EVERY = 5_000;
+const MONEY = ["stake", "bank", "from", "goal"];
 const WANTED = [0.9, 0.8, 0.65, 0.5];
 const STRONG = 0.001; // about twenty moments are compared, so an ordinary 5% would raise false hopes
 const whole = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0, useGrouping: "always" });
@@ -115,7 +117,7 @@ function drawChart({ curve }, bank, rounds) {
 const NAMES = { blue: "azul", purple: "roxo", pink: "rosa" };
 
 function showTip({ steps, rounds, verdict, prefs, choose }) {
-  const { stake, wanted, since } = prefs;
+  const { stake, aim: wanted, since, from, goal } = prefs;
   $("tip-choice").replaceChildren(
     ...WANTED.map((share) => {
       const pick = el("button", { type: "button", role: "radio", ariaChecked: String(share === wanted), text: percent(share, 0) });
@@ -176,6 +178,17 @@ function showTip({ steps, rounds, verdict, prefs, choose }) {
         el("li", { className: hit ? "hit" : "miss", text: `${hit ? "✓" : "✗"} ${at(target)}`, title: `O avião caiu em ${at(m)}` })
       )
   );
+
+  const possible = goal > from;
+  const now = challenge(played, from, goal);
+  const ever = challenge(proof, from, goal);
+  const ended = ({ won, lost }) =>
+    `${whole.format(won)} ${won === 1 ? "chegou" : "chegaram"} à meta e ${whole.format(lost)} ${lost === 1 ? "perdeu" : "perderam"} tudo`;
+  $("game-now").textContent = !possible
+    ? "A meta tem de ser maior do que o dinheiro do início."
+    : `Agora: ${money.format(now.balance)} MZN, com ${now.tips} ${now.tips === 1 ? "palpite certo" : "palpites certos seguidos"}. Jogos ao vivo: ${ended(now)}.`;
+  $("game-all").textContent =
+    possible && proof.length ? `Desde o início: ${ended(ever)}. Resultado: ${signed(ever.result, money)} MZN.` : "";
 }
 
 export function createStudy() {
@@ -187,7 +200,7 @@ export function createStudy() {
   let visible = false;
   let picked = 2;
   let latest = 0;
-  const prefs = { stake: 5, bank: 500, wanted: 0.8, since: Date.now() };
+  const prefs = { stake: 5, bank: 500, aim: 0.9, since: Date.now(), from: 20, goal: 400 };
   const savePrefs = (changes) => {
     Object.assign(prefs, changes);
     chrome.storage.local.set({ prefs });
@@ -196,7 +209,7 @@ export function createStudy() {
 
   function render() {
     const focused = document.activeElement?.closest("#tip-choice");
-    showTip({ steps, rounds, verdict, prefs, choose: (wanted) => savePrefs({ wanted }) });
+    showTip({ steps, rounds, verdict, prefs, choose: (aim) => savePrefs({ aim }) });
     if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
     showChances(chances(steps), prefs.stake);
     const results = STRATEGIES.map((strategy) => simulate(steps, strategy, prefs));
@@ -236,7 +249,7 @@ export function createStudy() {
     render();
   }
 
-  for (const key of ["stake", "bank"]) {
+  for (const key of MONEY) {
     $(key).value = prefs[key];
     $(key).oninput = () => {
       const value = Number($(key).value);
@@ -247,7 +260,7 @@ export function createStudy() {
   chrome.storage.local.get("prefs").then((saved) => {
     Object.assign(prefs, saved.prefs);
     if (!saved.prefs?.since) chrome.storage.local.set({ prefs });
-    for (const key of ["stake", "bank"]) $(key).value = prefs[key];
+    for (const key of MONEY) $(key).value = prefs[key];
     if (visible) render();
   });
 

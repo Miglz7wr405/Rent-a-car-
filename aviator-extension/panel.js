@@ -149,3 +149,5 @@ $("export").onclick = async () => {
 
 refresh();
 setInterval(refresh, 2000);
+// A tip is only useful while betting is still open, so a new round shows at once.
+chrome.storage.onChanged.addListener(({ lastRoundAt }) => lastRoundAt && refresh());

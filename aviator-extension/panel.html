@@ -95,6 +95,17 @@
         <ol id="score" aria-label="Últimos palpites"></ol>
         <button id="score-reset" type="button">Recomeçar placar</button>
       </section>
+
+      <section>
+        <h2>Desafio com dinheiro fictício</h2>
+        <p class="note">Joga tudo em cada palpite, até chegar à meta ou perder.</p>
+        <div class="money">
+          <label>Começar com (MZN)<input id="from" type="number" min="1" inputmode="decimal" /></label>
+          <label>Chegar a (MZN)<input id="goal" type="number" min="1" inputmode="decimal" /></label>
+        </div>
+        <p id="game-now"></p>
+        <p class="note" id="game-all"></p>
+      </section>
     </main>
 
     <main id="study" role="tabpanel" aria-labelledby="tab-study" hidden>

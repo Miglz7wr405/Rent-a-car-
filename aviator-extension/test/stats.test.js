@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chances, coloursAfter, createTipster, holds, inOrder, luck, nextContext, profit, proveTips, sameColours, simulate, STRATEGIES, study } from "../lib/stats.js";
+import { challenge, chances, coloursAfter, createTipster, holds, inOrder, luck, nextContext, profit, proveTips, sameColours, simulate, STRATEGIES, study } from "../lib/stats.js";
 
 function random(seed) {
   return () => {
@@ -115,4 +115,21 @@ test("follows what usually comes after the last colours", () => {
   assert.equal(after.blue, 0);
   assert.ok(sameColours(after, coloursAfter(steps, [])) < 0.001);
   assert.ok(sameColours({ blue: 53, purple: 39, pink: 8 }, { blue: 530, purple: 390, pink: 80 }) > 0.99);
+});
+
+test("the challenge bets everything, stops at the goal and starts again after a loss", () => {
+  const tips = (...list) => list.map(([target, m]) => ({ target, m }));
+  const open = challenge(tips([1.1, 1.2], [1.1, 1.1]), 20, 400);
+  assert.deepEqual([open.won, open.lost, open.balance, open.tips], [0, 0, 24.2, 2]);
+  assert.ok(Math.abs(open.result - 4.2) < 1e-9);
+  const full = challenge(tips([10, 12], [10, 2], [1.1, 1.05], [1.1, 1.3]), 20, 400);
+  assert.deepEqual([full.won, full.lost, full.balance, full.put, full.result], [1, 1, 22, 60, 362]);
+});
+
+test("in a fair 97% game the challenge reaches 20 times the money less often than 1 in 20", () => {
+  const next = random(9);
+  const played = proveTips(inOrder(asRounds(Array.from({ length: 30_000 }, () => fair(next)))), 0.5);
+  const { won, lost, result } = challenge(played, 20, 400);
+  assert.ok(won > 0 && won / (won + lost) < 0.05, `${won} of ${won + lost}`);
+  assert.ok(result < 0);
 });

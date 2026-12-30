@@ -220,3 +220,20 @@ export function sameColours(part, whole) {
   }, 0);
   return Math.exp(-score / 2);
 }
+
+// Bets everything on every tip until the goal is reached or the money is gone, then starts again with new money.
+export function challenge(played, start, goal) {
+  const games = { won: 0, lost: 0, balance: start, tips: 0, put: 0, out: 0 };
+  for (const { m, target } of played) {
+    if (!games.tips) games.put += start;
+    games.tips++;
+    const exit = Math.min(target, Math.ceil((goal / games.balance) * 100 - 1e-9) / 100);
+    games.balance = m >= exit ? Math.round(games.balance * exit * 100) / 100 : 0;
+    if (games.balance && games.balance < goal) continue;
+    if (games.balance) games.won++;
+    else games.lost++;
+    games.out += games.balance;
+    Object.assign(games, { balance: start, tips: 0 });
+  }
+  return { ...games, result: games.out + (games.tips ? games.balance : 0) - games.put };
+}
