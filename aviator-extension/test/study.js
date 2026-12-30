@@ -30,7 +30,7 @@ try {
     const { markSent } = await import("./lib/db.js");
     let seed = 7;
     const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const rounds = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx, m: Math.max(1, Math.floor(97 / (1 - next())) / 100) }));
+    const rounds = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx * 20_000, live: true, m: Math.max(1, Math.floor(97 / (1 - next())) / 100) }));
     await markSent(rounds);
     return rounds.filter(({ m }) => m >= 2).length;
   });
@@ -49,7 +49,7 @@ try {
 
   await panel.getByRole("button", { name: "2x a dobrar quando perde" }).click();
   await panel.getByLabel("Dinheiro no início (MZN)").fill("300");
-  await panel.getByText(/não chegou para a aposta da ronda/).waitFor();
+  await panel.getByText(/o dinheiro acabou na ronda/).waitFor();
   await shot("study-broke");
 
   await panel.evaluate(async () => {
@@ -60,9 +60,12 @@ try {
   });
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Palpites" }).click();
-  await panel.getByText(/^Sair em 1\.\d\dx$/).waitFor();
+  await panel.locator("#tip-exit", { hasText: "Sair em 1.01x" }).waitFor();
   await panel.getByText(/ certos em 5\. Resultado/).waitFor();
-  assert.match(await panel.locator("#tip-text").textContent(), /^9\d% de chance/);
+  assert.match(await panel.locator("#tip-text").textContent(), /^9[5-7]% de chance .* É o máximo: \d+ voos caíram em 1\.00x/);
+  assert.match(await panel.locator("#tip-study").textContent(), /^Estudo em tempo real: 216 ideias testadas em 1.205 rondas/);
+  assert.match(await panel.locator("#rules-text").textContent(), /^(\d+ de 16 regras mandam?|Nenhuma das 16 regras manda) entrar na próxima ronda/);
+  await shot("tips-max");
   const easy = await panel.locator("#tip-exit").textContent();
   await panel.getByRole("radio", { name: "50%" }).click();
   assert.notEqual(await panel.locator("#tip-exit").textContent(), easy);

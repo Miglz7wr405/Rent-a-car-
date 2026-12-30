@@ -3,13 +3,16 @@
 Extensão de Chrome que guarda e estuda cada ronda do Aviator que aparece no ecrã. Não clica, não aposta e não lê a conta.
 
 - `config.json` (fora do Git) tem a chave do Neon, que só permite inserir: `{ "neon": "postgresql://…" }`. Sem ele, tudo fica só no PC.
+- As ideias testadas e as regras de outros jogadores estão em `lib/ideas.js`.
 - O separador "Estudo" procura padrões nos primeiros 70% das rondas e só acredita nos que continuam a dar lucro nos últimos 30%.
 - Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
 
 ## Noite 1 (29/30 de dezembro de 2026, 1.265 rondas)
 
-- Os resultados batem com um retorno de 97% e rondas independentes. Nenhuma das 91 ideias passou.
+- Os resultados batem com um retorno de 97% e rondas independentes. Nenhuma das 216 ideias passou.
 - Nada do que se vê antes da partida (apostas, jogadores, pausa, ronda anterior) tem ligação com o resultado.
+- Não há palpite de 98% ou 99%: 53 rondas (4,2%) caíram em 1.00x. Sair em 1.01x acertou 95,8% das vezes e precisava de 99,0% para empatar.
+- Procurei momentos mais seguros com 20.100 regras. As 326 que davam 98% ou mais nos primeiros 70% das rondas deram em média 96,6% nos últimos 30%, abaixo de todas as rondas dessa parte (97,3%).
 - Uma pista fraca: quanto mais cedo sai a primeira pessoa, mais longe o voo tende a ir (rho −0,10 com o que falta do voo). Não deu lucro nos últimos 30%.
 
 Regra fixada antes da noite 2, para não escolher depois de ver os dados:
@@ -27,3 +30,30 @@ Jogado nas 965 rondas depois das primeiras 300, com cada palpite feito só com a
 | 80% | 214 | 4 | −2.629 MZN |
 | 65% | 358 | 13 | −1.929 MZN |
 | 50% | 504 | 24 | −430 MZN |
+
+### Regras de outros jogadores na noite 1
+
+Apostas de 5 MZN, como a extensão as mede. Nenhuma foge ao acaso: a única que acabou acima de zero teve 43 apostas (p = 0,16).
+
+| Regra | Apostas | Acertou | Resultado |
+|---|---|---|---|
+| 2x, depois de 3 azuis seguidos | 198 | 43,4% | −130 MZN |
+| 2x e 10x, depois de 4 azuis seguidos | 112 | 41,1% | −310 MZN |
+| 10x, depois de 5 azuis seguidos | 66 | 3,0% | −230 MZN |
+| 10x, depois de 20 rondas sem rosa | 225 | 7,1% | −325 MZN |
+| 10x, depois de 3 roxos seguidos | 71 | 8,5% | −55 MZN |
+| 10x, logo depois de 1.00x | 53 | 7,5% | −65 MZN |
+| 2x, na 7.ª ronda depois de 1.00x | 43 | 55,8% | +25 MZN |
+| 10x, na 6.ª e 7.ª ronda depois de uma rosa | 137 | 8,0% | −135 MZN |
+| 10x, 3 a 5 minutos depois de uma rosa | 727 | 8,7% | −485 MZN |
+| 10x, 10 minutos depois de uma rosa | 303 | 7,6% | −365 MZN |
+| 10x, 5, 10, 12, 15 e 20 minutos depois de uma rosa | 914 | 9,1% | −420 MZN |
+| 10x, no minuto da rosa mais a soma dos algarismos | 270 | 9,3% | −100 MZN |
+| 10x, nos minutos acabados em 2, 4, 6 e 8 | 513 | 8,2% | −465 MZN |
+| 10x, nos minutos 02, 03, 08, 09, 20 a 22 e 57 a 59 | 189 | 8,5% | −145 MZN |
+| 10x, das 2h às 4h da manhã | 375 | 7,7% | −425 MZN |
+| 10x, com pouca gente a jogar | 356 | 8,4% | −280 MZN |
+
+Dobrar depois de perder (saída em 2x) gastou 500 MZN em 158 apostas e 5.000 MZN em 336. Triplicar gastou os mesmos 5.000 em 406.
+
+Fontes, das quais só foi possível ler excertos: [Mentoria](https://pt.scribd.com/document/730327494/Mentoria-240501-210507), [Pink theories](https://www.scribd.com/document/832193531/AVIATOR-ALL-LESSON-PINK-THEORIES-BOOCK), [Pink knowledge](https://www.scribd.com/document/949120956/aviator-pink-knowledge-sir-timoth), [Análise gráfica](https://pt.slideshare.net/slideshow/813598969-analise-grafica-no-aviator-pdf/285831748), [calculadora da vela rosa](https://jploseraviator.lovable.app/), [vídeo dos 3 a 5 minutos](https://www.youtube.com/watch?v=NPqvQueRSmk), [vídeo dos minutos pares](https://www.youtube.com/watch?v=ZLt_VGCvIYo), [Executive Digest](https://executivedigest.sapo.pt/aviator-melhores-estrategias-e-horarios-para-jogar/) e [guia da Premier Bet](https://www.academiadasapostasmz.com/blog/2023/07/aviator-premier-bet).

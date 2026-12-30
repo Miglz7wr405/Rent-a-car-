@@ -1,4 +1,7 @@
-export const TARGETS = [1.07, 1.2, 1.5, 2, 3, 5, 10];
+import { CONDITIONS } from "./ideas.js";
+
+export const LOWEST = 1.01; // the lowest exit that pays anything
+export const TARGETS = [LOWEST, 1.07, 1.2, 1.5, 2, 3, 5, 10];
 export const MIN_ROUNDS = 500;
 const TRAIN_SHARE = 0.7;
 const MIN_TRAIN = 50;
@@ -7,39 +10,48 @@ const RISK = 0.05;
 const LOOK_BACK = 3;
 const ENOUGH_ALIKE = 40;
 const WARM_UP = 300;
+const MINUTE = 60_000;
+const TO_TAKEOFF = 8_700; // from a crash to the next takeoff, measured on the first night
+const PINKS_KEPT = 40; // minutes; no rule looks further back
+const LATELY = 100; // rounds that say what a normal crowd or payout is
 
 export const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
 
-// Everything here is known before the next round starts. The list is fixed in advance: adding ideas after
-// looking at the data would make luck look like a pattern.
-const CONDITIONS = [
-  ["sempre", () => true],
-  ["depois de azul", (b) => b?.colour === "blue"],
-  ["depois de roxo", (b) => b?.colour === "purple"],
-  ["depois de rosa", (b) => b?.colour === "pink"],
-  ["depois de 2 azuis seguidos", (b) => b?.blues >= 2],
-  ["depois de 3 azuis seguidos", (b) => b?.blues >= 3],
-  ["depois de 4 azuis seguidos", (b) => b?.blues >= 4],
-  ["depois de 5 azuis seguidos", (b) => b?.blues >= 5],
-  ["depois de 10 rondas sem rosa", (b) => b?.dry >= 10],
-  ["depois de 20 rondas sem rosa", (b) => b?.dry >= 20],
-  ["depois de uma queda até 1.10x", (b) => b?.m <= 1.1],
-  ["quando a maioria ficou dentro na queda anterior", (b) => b?.stayed >= 0.6],
-  ["quando quase todos saíram antes da queda anterior", (b) => b?.stayed <= 0.3]
-];
-const condition = (name) => CONDITIONS.find(([label]) => label === name)[1];
+// Where a value stands among the latest ones, from 0 (the lowest) to 1.
+function standing(latest, value) {
+  const known = latest.filter((other) => other != null);
+  if (value == null || known.length < LATELY / 2) return undefined;
+  return known.filter((other) => other < value).length / known.length;
+}
 
-export const STRATEGIES = [
-  { name: "Sempre 1.07x", target: 1.07, when: condition("sempre") },
-  { name: "Sempre 1.50x", target: 1.5, when: condition("sempre") },
-  { name: "Sempre 2x", target: 2, when: condition("sempre") },
-  { name: "Sempre 10x", target: 10, when: condition("sempre") },
-  { name: "2x depois de 3 azuis", target: 2, when: condition("depois de 3 azuis seguidos") },
-  { name: "10x depois de 20 sem rosa", target: 10, when: condition("depois de 20 rondas sem rosa") },
-  { name: "2x a dobrar quando perde", target: 2, when: condition("sempre"), double: true }
-];
+// Everything the next round can be judged by, given what was known before this one.
+function contextAfter(before, { m, at, live, bets, open, paid }, latest) {
+  const colour = colourOf(m);
+  // Rounds read from the on-screen history have no time of their own.
+  const minute = live ? Math.floor((at + TO_TAKEOFF) / MINUTE) : undefined;
+  const pink = live && colour === "pink" ? [{ minute: Math.floor(at / MINUTE), digits: sumOfDigits(m) }] : [];
+  return {
+    m,
+    colour,
+    last: [colour, ...(before?.last ?? [])].slice(0, LOOK_BACK),
+    blues: colour === "blue" ? (before?.blues ?? 0) + 1 : 0,
+    purples: colour === "purple" ? (before?.purples ?? 0) + 1 : 0,
+    dry: colour === "pink" ? 0 : (before?.dry ?? 0) + 1,
+    // Not a number until the first one is seen, so no rule can match before that.
+    sincePink: colour === "pink" ? 0 : before?.sincePink + 1,
+    sinceOne: m < LOWEST ? 0 : before?.sinceOne + 1,
+    stayed: bets ? open / bets : undefined,
+    crowd: standing(latest.map((round) => round.bets), bets),
+    payout: standing(latest.map((round) => round.paid), paid),
+    minute,
+    hour: live ? new Date(at + TO_TAKEOFF).getHours() : undefined,
+    pinks: [...(before?.pinks ?? []), ...pink].filter((p) => !live || minute - p.minute <= PINKS_KEPT)
+  };
+}
 
-// Puts rounds in playing order and attaches what came before each one, never looking across two streams.
+const sumOfDigits = (m) => [...m.toFixed(2)].reduce((sum, digit) => sum + (Number(digit) || 0), 0);
+
+// Puts rounds in playing order and attaches what was known before and after each one, never looking across two streams.
 export function inOrder(rounds) {
   const streams = new Map();
   for (const round of rounds) {
@@ -51,31 +63,17 @@ export function inOrder(rounds) {
     .sort((a, b) => a[0].at - b[0].at)
     .flatMap((list) => {
       let before = null;
-      return list.map(({ m, bets, open, at, live }) => {
-        const step = { m, at, live, before };
-        const colour = colourOf(m);
-        before = {
-          m,
-          colour,
-          last: [colour, ...(before?.last ?? [])].slice(0, LOOK_BACK),
-          blues: colour === "blue" ? (before?.blues ?? 0) + 1 : 0,
-          dry: colour === "pink" ? 0 : (before?.dry ?? 0) + 1,
-          stayed: bets ? open / bets : undefined
-        };
+      return list.map((round, i) => {
+        const after = contextAfter(before, round, list.slice(Math.max(0, i - LATELY), i));
+        const step = { m: round.m, at: round.at, live: round.live, before, after };
+        before = after;
         return step;
       });
     });
 }
 
 // What is known right now, before the next round of the room being watched.
-export function nextContext(rounds) {
-  const latest = rounds.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
-  if (!latest) return null;
-  const room = rounds.filter(({ stream }) => stream === latest.stream);
-  return inOrder([...room, { stream: latest.stream, idx: Infinity, at: latest.at, m: 1 }]).at(-1).before;
-}
-
-export const holds = (name, context) => condition(name)(context);
+export const nextContext = (steps) => steps.reduce((a, b) => (!a || b.at >= a.at ? b : a), null)?.after ?? null;
 
 const average = (wins, n, target) => (n ? (wins / n) * target - 1 : 0);
 
@@ -112,28 +110,37 @@ export function luck(wins, n, p) {
 // Looks for profit in the first 70% of the rounds and only believes what repeats in the last 30%.
 export function study(steps) {
   const cut = Math.floor(steps.length * TRAIN_SHARE);
-  const count = (list, when, target) => {
-    const played = list.filter(({ before }) => when(before));
-    return { n: played.length, wins: played.filter(({ m }) => m >= target).length };
-  };
-  const ideas = CONDITIONS.flatMap(([name, when]) => TARGETS.map((target) => ({ name, when, target })));
-  if (steps.length < MIN_ROUNDS) return { ready: false, n: steps.length, tested: ideas.length, promising: 0, passed: [] };
+  const tested = CONDITIONS.length * TARGETS.length;
+  if (steps.length < MIN_ROUNDS) return { ready: false, n: steps.length, tested, promising: 0, passed: [] };
 
-  const promising = ideas.filter(({ when, target }) => {
-    const { n, wins } = count(steps.slice(0, cut), when, target);
-    return n >= MIN_TRAIN && average(wins, n, target) > 0;
-  });
-  const passed = promising
-    .map(({ name, when, target }) => {
-      const { n, wins } = count(steps.slice(cut), when, target);
-      return { name, target, n, wins, average: average(wins, n, target), luck: n ? luck(wins, n, 1 / target) : 1 };
+  const [found, fresh] = [steps.slice(0, cut), steps.slice(cut)].map((part) =>
+    CONDITIONS.flatMap(([name, when]) => {
+      const results = part.filter(({ before }) => when(before)).map(({ m }) => m);
+      return TARGETS.map((target) => ({ name, target, n: results.length, wins: results.filter((m) => m >= target).length }));
     })
+  );
+  const promising = fresh.filter((_, i) => found[i].n >= MIN_TRAIN && average(found[i].wins, found[i].n, found[i].target) > 0);
+  const passed = promising
+    .map((idea) => ({ ...idea, average: average(idea.wins, idea.n, idea.target), luck: idea.n ? luck(idea.wins, idea.n, 1 / idea.target) : 1 }))
     .filter((idea) => idea.n >= MIN_TEST && idea.luck < RISK / promising.length);
-  return { ready: true, n: steps.length, tested: ideas.length, promising: promising.length, passed };
+  return { ready: true, n: steps.length, tested, promising: promising.length, passed };
+}
+
+const backFrom = (m, exits) => exits.reduce((sum, exit) => sum + (m >= exit ? exit : 0), 0);
+
+// How a way of playing did over all the rounds. A round counts as a win when its first exit is reached.
+export function record(steps, { exits, when }) {
+  const played = steps.filter(({ before }) => when(before));
+  const back = played.reduce((sum, { m }) => sum + backFrom(m, exits), 0);
+  return {
+    n: played.length,
+    wins: played.filter(({ m }) => m >= exits[0]).length,
+    average: played.length ? back / played.length - exits.length : 0
+  };
 }
 
 // Replays the collected rounds with pretend money.
-export function simulate(steps, { target, when, double }, { stake, bank }) {
+export function simulate(steps, { exits, when, grow = 1 }, { stake, bank }) {
   let balance = bank;
   let lowest = bank;
   let bet = stake;
@@ -143,15 +150,17 @@ export function simulate(steps, { target, when, double }, { stake, bank }) {
   const curve = [[0, bank]];
   for (const [i, { m, before }] of steps.entries()) {
     if (!when(before)) continue;
-    if (bet > balance + 1e-9) {
+    const short = () => bet * exits.length > balance + 1e-9;
+    if (short()) bet = stake; // too little for the raised bet, so it starts again with what is left
+    if (short()) {
       brokeAt = i + 1;
       break;
     }
     bets++;
-    const won = m >= target;
+    const won = m >= exits[0];
     if (won) wins++;
-    balance += won ? bet * (target - 1) : -bet;
-    bet = double && !won ? bet * 2 : stake;
+    balance += bet * (backFrom(m, exits) - exits.length);
+    bet = won ? stake : bet * grow;
     lowest = Math.min(lowest, balance);
     curve.push([i + 1, balance]);
   }
@@ -163,6 +172,7 @@ export function simulate(steps, { target, when, double }, { stake, bank }) {
 export function createTipster() {
   const seen = new Map();
   const keys = (context) => Array.from({ length: (context?.last.length ?? 0) + 1 }, (_, size) => (context?.last ?? []).slice(0, size).join());
+  const alike = (context) => keys(context).reverse().find((key) => !key || seen.get(key)?.length >= ENOUGH_ALIKE);
 
   return {
     learn({ m, before }) {
@@ -178,15 +188,18 @@ export function createTipster() {
         list.splice(low, 0, m);
       }
     },
+    // The latest colours, as many as there are enough past examples of.
+    after: (context) => alike(context).split(",").filter(Boolean),
     // The furthest exit that was reached at least `wanted` of the time in similar moments.
     tip(context, wanted) {
-      const alike = keys(context).reverse().find((key) => !key || seen.get(key)?.length >= ENOUGH_ALIKE);
-      const list = seen.get(alike) ?? [];
+      // The surest exit is always the earliest one, so looking at fewer rounds would only add noise.
+      const key = wanted === 1 ? "" : alike(context);
+      const list = seen.get(key) ?? [];
       const n = list.length;
       if (!n) return null;
-      const target = Math.max(1.01, list[Math.ceil(wanted * n) - 1]);
+      const target = Math.max(LOWEST, list[Math.ceil(wanted * n) - 1]);
       const wins = list.filter((m) => m >= target).length;
-      return { target, n, chance: wins / n, margin: margin(wins, n), after: alike ? alike.split(",") : [] };
+      return { target, n, chance: wins / n, margin: margin(wins, n), after: key ? key.split(",") : [] };
     }
   };
 }

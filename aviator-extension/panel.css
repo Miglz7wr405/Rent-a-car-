@@ -147,7 +147,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #chart .marker { fill: var(--blue); stroke: var(--card); stroke-width: 2; }
 #chart .tip { position: absolute; top: -6px; right: 0; background: #2a2f39; color: var(--ink); border-radius: 7px; padding: 4px 8px; font-size: 12px; pointer-events: none; }
 
-#tip-choice { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 16px; }
+#tip-choice { display: grid; grid-template-columns: 1.35fr repeat(4, 1fr); gap: 5px; margin-bottom: 16px; }
 #tip-choice button { padding: 7px 4px; }
 #tip-choice [aria-checked="true"] { border-color: var(--ink); background: #2a2f39; font-weight: 700; }
 #tip-text { margin: 6px 0 14px; }
@@ -162,3 +162,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 #tip-last li { border-left: 3px solid var(--tone); border-radius: 4px; background: #1b1e25; padding: 3px 9px; font-size: 12.5px; }
 .note + .money { margin-top: 12px; }
 #game-now { margin: 12px 0 6px; }
+.numbers td + td { white-space: nowrap; }
+.numbers .group th { padding-top: 16px; }
+#rules-text { margin-bottom: 10px; }

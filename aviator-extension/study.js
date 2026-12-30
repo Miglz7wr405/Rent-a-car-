@@ -1,27 +1,29 @@
 import { showColours } from "./colours.js";
 import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
+import { holds, STRATEGIES } from "./lib/ideas.js";
 import {
   challenge,
   chances,
   coloursAfter,
   createTipster,
-  holds,
   inOrder,
+  LOWEST,
   MIN_ROUNDS,
   nextContext,
   profit,
   proveTips,
+  record,
   sameColours,
   simulate,
-  STRATEGIES,
   study
 } from "./lib/stats.js";
 
 const $ = (id) => document.getElementById(id);
 const EVERY = 5_000;
 const MONEY = ["stake", "bank", "from", "goal"];
-const WANTED = [0.9, 0.8, 0.65, 0.5];
+const WANTED = [1, 0.9, 0.8, 0.65, 0.5]; // 1 asks for the surest exit there is
+const RULES = STRATEGIES.filter(({ net }) => net);
 const STRONG = 0.001; // about twenty moments are compared, so an ordinary 5% would raise false hopes
 const whole = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0, useGrouping: "always" });
 const money = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
@@ -116,24 +118,46 @@ function drawChart({ curve }, bank, rounds) {
 
 const NAMES = { blue: "azul", purple: "roxo", pink: "rosa" };
 
-function showTip({ steps, rounds, verdict, prefs, choose }) {
-  const { stake, aim: wanted, since, from, goal } = prefs;
+function showRules(steps, context, stake) {
+  const active = RULES.filter(({ when }) => when(context));
+  $("rules-text").textContent = active.length
+    ? `${active.length} de ${RULES.length} regras ${active.length === 1 ? "manda" : "mandam"} entrar na próxima ronda. Medi-as nas tuas rondas:`
+    : `Nenhuma das ${RULES.length} regras manda entrar na próxima ronda.`;
+  $("rules-table").hidden = !active.length;
+  $("rules").replaceChildren(
+    ...active.map((rule) => {
+      const { n, wins, average } = record(steps, rule);
+      return el(
+        "tr",
+        {},
+        el("td", { text: rule.name }),
+        el("td", { text: n ? `${percent(wins / n, 0)} de ${whole.format(n)}` : "–" }),
+        el("td", { text: n ? signed(average * stake, money) : "–" })
+      );
+    })
+  );
+}
+
+function showTip({ steps, verdict, prefs, choose }) {
+  const { stake, chance: wanted, since, from, goal } = prefs;
   $("tip-choice").replaceChildren(
     ...WANTED.map((share) => {
-      const pick = el("button", { type: "button", role: "radio", ariaChecked: String(share === wanted), text: percent(share, 0) });
+      const pick = el("button", { type: "button", role: "radio", ariaChecked: String(share === wanted), text: share === 1 ? "Máximo" : percent(share, 0) });
       pick.onclick = () => choose(share);
       return pick;
     })
   );
 
-  const context = nextContext(rounds);
+  const context = nextContext(steps);
   const tipster = createTipster();
   steps.forEach(tipster.learn);
   const tip = tipster.tip(context, wanted);
   $("tip-exit").textContent = tip ? `Sair em ${at(tip.target)}` : "–";
   const moment = tip?.after.length ? `vezes em que tinha acabado de dar ${tip.after.map((c) => NAMES[c]).join(", antes ")}` : "rondas";
+  const early = steps.filter(({ m }) => m < LOWEST).length;
+  const limit = wanted === 1 && early ? ` É o máximo: ${whole.format(early)} voos caíram em 1.00x, antes de dar para sair.` : "";
   $("tip-text").textContent = tip
-    ? `${percent(tip.chance, 0)} de chance (±${percent(tip.margin, 0)}), medida em ${whole.format(tip.n)} ${moment}.`
+    ? `${percent(tip.chance, 0)} de chance (±${percent(tip.margin, 0)}), medida em ${whole.format(tip.n)} ${moment}.${limit}`
     : "Ainda não há rondas para medir.";
   const facts = tip
     ? [
@@ -150,7 +174,12 @@ function showTip({ steps, rounds, verdict, prefs, choose }) {
     $("tip-clue").textContent = `Pista ativa agora: ${at(clue.target)} ${clue.name}, ${clue.wins} de ${clue.n} nas rondas novas. Ainda sem prova.`;
   }
 
-  const after = tip?.after ?? [];
+  $("tip-study").textContent = verdict.ready
+    ? `Estudo em tempo real: ${verdict.tested} ideias testadas em ${whole.format(verdict.n)} rondas, ${verdict.passed.length ? `${verdict.passed.length} com pista` : "nenhuma com lucro provado"}.`
+    : `Estudo em tempo real: ${whole.format(verdict.n)} de ${MIN_ROUNDS} rondas para começar.`;
+  showRules(steps, context, stake);
+
+  const after = tipster.after(context);
   const all = coloursAfter(steps, []);
   const next = coloursAfter(steps, after);
   $("tip-last").replaceChildren(...after.map((colour) => el("li", { className: colour, text: NAMES[colour] })));
@@ -193,14 +222,13 @@ function showTip({ steps, rounds, verdict, prefs, choose }) {
 
 export function createStudy() {
   let steps = [];
-  let rounds = [];
   let verdict = study(steps);
   let counted = -1;
   let readAt = 0;
   let visible = false;
-  let picked = 2;
+  let picked = STRATEGIES.findIndex(({ name }) => name === "Sempre 2x");
   let latest = 0;
-  const prefs = { stake: 5, bank: 500, aim: 0.9, since: Date.now(), from: 20, goal: 400 };
+  const prefs = { stake: 5, bank: 500, chance: 1, since: Date.now(), from: 20, goal: 400 };
   const savePrefs = (changes) => {
     Object.assign(prefs, changes);
     chrome.storage.local.set({ prefs });
@@ -209,17 +237,17 @@ export function createStudy() {
 
   function render() {
     const focused = document.activeElement?.closest("#tip-choice");
-    showTip({ steps, rounds, verdict, prefs, choose: (aim) => savePrefs({ aim }) });
+    showTip({ steps, verdict, prefs, choose: (chance) => savePrefs({ chance }) });
     if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
     showChances(chances(steps), prefs.stake);
     const results = STRATEGIES.map((strategy) => simulate(steps, strategy, prefs));
     const chosen = results[picked];
     $("chart-title").textContent = chosen.brokeAt
-      ? `${STRATEGIES[picked].name}: o dinheiro não chegou para a aposta da ronda ${whole.format(chosen.brokeAt)}.`
+      ? `${STRATEGIES[picked].name}: o dinheiro acabou na ronda ${whole.format(chosen.brokeAt)}.`
       : `${STRATEGIES[picked].name}: saldo mais baixo ${money.format(chosen.lowest)} MZN.`;
     drawChart(chosen, prefs.bank, steps.length);
     $("strategies").replaceChildren(
-      ...STRATEGIES.map(({ name }, i) => {
+      ...STRATEGIES.flatMap(({ name, net }, i) => {
         const { bets, wins, result, brokeAt } = results[i];
         const pick = el("button", { type: "button", text: name, ariaPressed: String(i === picked) });
         pick.onclick = () => {
@@ -227,14 +255,16 @@ export function createStudy() {
           render();
           $("strategies").querySelectorAll("button")[i].focus();
         };
-        return el(
+        const row = el(
           "tr",
           { className: i === picked ? "picked" : "" },
-          el("td", {}, pick, brokeAt ? el("small", { text: "o dinheiro não chegou" }) : ""),
+          el("td", {}, pick, brokeAt ? el("small", { text: "o dinheiro acabou" }) : ""),
           el("td", { text: whole.format(bets) }),
           el("td", { text: bets ? percent(wins / bets, 0) : "–" }),
           el("td", { text: signed(result, whole) })
         );
+        const first = net && !STRATEGIES[i - 1].net;
+        return first ? [el("tr", { className: "group" }, el("th", { colSpan: 4, text: "Regras de outros jogadores" })), row] : [row];
       })
     );
   }
@@ -242,8 +272,7 @@ export function createStudy() {
   async function read() {
     readAt = Date.now();
     counted = latest;
-    rounds = await allRounds();
-    steps = inOrder(rounds);
+    steps = inOrder(await allRounds());
     verdict = study(steps);
     showVerdict(verdict);
     render();

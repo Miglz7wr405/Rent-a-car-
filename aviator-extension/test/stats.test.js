@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { challenge, chances, coloursAfter, createTipster, holds, inOrder, luck, nextContext, profit, proveTips, sameColours, simulate, STRATEGIES, study } from "../lib/stats.js";
+import { holds, STRATEGIES } from "../lib/ideas.js";
+import { challenge, chances, coloursAfter, createTipster, inOrder, luck, nextContext, profit, proveTips, record, sameColours, simulate, study } from "../lib/stats.js";
 
 function random(seed) {
   return () => {
@@ -11,8 +12,9 @@ function random(seed) {
   };
 }
 const fair = (next) => Math.max(1, Math.floor(97 / (1 - next())) / 100);
-const asRounds = (values, stream = "a") => values.map((m, idx) => ({ stream, idx, m, at: idx }));
-const always = (target, more) => ({ target, when: () => true, ...more });
+const PACE = 20_000;
+const asRounds = (values, stream = "a") => values.map((m, idx) => ({ stream, idx, m, at: idx * PACE, live: true }));
+const always = (exits, more) => ({ exits, when: () => true, ...more });
 
 test("pure luck is almost never called a pattern", () => {
   const next = random(1);
@@ -60,34 +62,77 @@ test("measured chances and averages", () => {
 
 test("pretend money follows the rules, including doubling and going broke", () => {
   const steps = inOrder(asRounds([1, 3, 1, 1, 1, 3]));
-  assert.equal(simulate(steps, always(2), { stake: 5, bank: 100 }).result, -10);
-  assert.equal(simulate(steps, always(2, { double: true }), { stake: 5, bank: 100 }).result, 10);
-  const broke = simulate(steps, always(2, { double: true }), { stake: 5, bank: 30 });
+  assert.equal(simulate(steps, always([2]), { stake: 5, bank: 100 }).result, -10);
+  assert.equal(simulate(steps, always([2], { grow: 2 }), { stake: 5, bank: 100 }).result, 10);
+  assert.equal(simulate(steps, always([2], { grow: 3 }), { stake: 5, bank: 1000 }).result, 80); // -5 +15 -5 -15 -45 +135
+  const pair = simulate(steps, always([2, 3]), { stake: 5, bank: 100 });
+  assert.deepEqual([pair.bets, pair.wins, pair.result], [6, 2, -10]);
+  const { n, wins, average } = record(steps, always([2, 3]));
+  assert.deepEqual([n, wins, average.toFixed(6)], [6, 2, "-0.333333"]);
+  const broke = simulate(steps, always([2], { grow: 2 }), { stake: 5, bank: 30 });
   assert.equal(broke.brokeAt, 6);
   assert.equal(broke.balance, 0);
+  const again = simulate(steps, always([2], { grow: 2 }), { stake: 5, bank: 20 }); // 20 does not fit after two losses, so 5 again
+  assert.deepEqual([again.bets, again.balance, again.brokeAt], [6, 10, null]);
 });
 
-test("in a fair 97% game every ready-made strategy loses in the long run", () => {
+test("in a fair 97% game no ready-made strategy escapes the 3%", () => {
   const next = random(3);
-  const steps = inOrder(asRounds(Array.from({ length: 200_000 }, () => fair(next))));
-  for (const s of STRATEGIES) {
-    const { result, bets } = simulate(steps, s, { stake: 5, bank: s.double ? 5000 : 1e9 });
-    assert.ok(result < 0, `${s.name}: ${result} in ${bets} bets`);
+  const steps = inOrder(asRounds(Array.from({ length: 100_000 }, () => fair(next))));
+  for (const s of STRATEGIES.filter(({ exits }) => exits.length === 1)) {
+    const { n, average } = record(steps, s);
+    const spread = Math.sqrt((0.97 * s.exits[0] - 0.97 ** 2) / n);
+    if (s.name.includes("pouca gente")) assert.equal(n, 0, "these rounds have no crowd");
+    else assert.ok(n > 500 && Math.abs(average + 0.03) < 4 * spread, `${s.name}: ${average} in ${n} bets`);
+    if (s.grow) assert.ok(simulate(steps, s, { stake: 5, bank: 5000 }).brokeAt, `${s.name} never went broke`);
   }
+});
+
+test("follows the rules other players teach, minute by minute", () => {
+  const start = new Date(2026, 0, 1, 1, 50).getTime();
+  // One round a minute: a pink of 12.34x (digits add up to 10) at 1:50, then 1.00x at 1:51.
+  const rounds = Array.from({ length: 30 }, (_, idx) => ({ stream: "a", idx, at: start + idx * 60_000, live: true, m: { 0: 12.34, 1: 1 }[idx] ?? 1.5 }));
+  const steps = inOrder(rounds);
+  const enters = (name) => steps.flatMap(({ before, at }) => (holds(name, before) ? [new Date(at).getMinutes()] : []));
+  assert.deepEqual(enters("10 minutos depois de uma rosa"), [1]); // the minute is judged by the takeoff expected after the crash of 2:00
+  assert.deepEqual(enters("3 a 5 minutos depois de uma rosa"), [54, 55, 56]);
+  assert.deepEqual(enters("no minuto da rosa mais a soma dos algarismos"), [1]);
+  assert.deepEqual(enters("logo depois de 1.00x"), [52]);
+  assert.deepEqual(enters("na 7.ª ronda depois de 1.00x"), [58]);
+  assert.deepEqual(enters("na 6.ª e 7.ª ronda depois de uma rosa"), [56, 57]);
+  assert.equal(enters("das 2h às 4h da manhã").length, 19);
+  const unseen = inOrder(rounds.map((round) => ({ ...round, live: false })));
+  assert.ok(!unseen.some(({ before }) => holds("10 minutos depois de uma rosa", before)), "rounds without a time never start a clock");
+});
+
+test("knows when few people play and when the house has just paid a lot", () => {
+  const rounds = Array.from({ length: 120 }, (_, idx) => ({ stream: "a", idx, at: idx * PACE, live: true, m: 1.5, bets: 1000 + (idx % 10) * 100, open: 100, paid: idx % 10 }));
+  const { crowd, payout } = nextContext(inOrder(rounds.slice(0, 101)));
+  assert.deepEqual([crowd, payout], [0, 0]);
+  assert.equal(holds("com pouca gente a jogar", nextContext(inOrder(rounds.slice(0, 111)))), true);
+  assert.equal(holds("depois de a casa pagar muito", nextContext(inOrder(rounds.slice(0, 110)))), true);
+  assert.equal(holds("com pouca gente a jogar", nextContext(inOrder(rounds.slice(0, 20)))), false, "too early to know what is normal");
 });
 
 test("knows what comes right before the next round, only in the room being watched", () => {
   const rounds = [...asRounds([12, 1.1, 1.2, 1.3], "now").map((r) => ({ ...r, at: r.at + 100 })), ...asRounds([1.1, 1.1, 1.1], "old")];
-  const context = nextContext(rounds);
+  const context = nextContext(inOrder(rounds));
   assert.deepEqual([context.m, context.blues, context.dry], [1.3, 3, 3]);
   assert.equal(holds("depois de 3 azuis seguidos", context), true);
   assert.equal(holds("depois de 4 azuis seguidos", context), false);
   assert.equal(nextContext([]), null);
+  const joined = inOrder(asRounds([5, 1.1, 1.2, 1.3]).map((round) => ({ ...round, at: 0, live: false })));
+  assert.equal(nextContext(joined).blues, 3, "rounds read from the history share one time");
 });
 
 test("tips hit as often as asked, and still lose money in a fair 97% game", () => {
   const next = random(4);
   const steps = inOrder(asRounds(Array.from({ length: 20_000 }, () => fair(next))));
+  const surest = proveTips(steps, 1);
+  assert.ok(surest.every(({ target }) => target === 1.01));
+  const best = surest.filter(({ hit }) => hit).length / surest.length;
+  assert.ok(best > 0.95 && best < 0.97, `the surest exit hits ${best}`);
+  assert.ok(profit(surest, 5) < 0);
   for (const wanted of [0.9, 0.8, 0.65, 0.5]) {
     const played = proveTips(steps, wanted);
     const share = played.filter(({ hit }) => hit).length / played.length;
