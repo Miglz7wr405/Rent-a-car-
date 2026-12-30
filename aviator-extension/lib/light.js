@@ -3,6 +3,8 @@ import { holds } from "./ideas.js";
 import { robotScore } from "./robot.js";
 import { MIN_ROUNDS } from "./stats.js";
 
+const SHOWN = 5;
+
 const describe = ({ target, name }) => `sair em ${at(target)} ${name}`;
 const best = (ideas) => ideas.toSorted((a, b) => b.average - a.average)[0];
 
@@ -26,11 +28,13 @@ export function judge({ ready, n, tested, passed, proven }, context) {
   return { tone: "bad", title: "Não entrar agora", text: `Analisei ${tested} oportunidades em ${whole.format(n)} rondas${clue}` };
 }
 
-// What the robot expects of the next flight, always next to how often luck alone would have been right.
-export function robotSays({ calls, robot }, context) {
-  const call = robot.call(context);
-  if (!call || !calls.length) return "";
+// Flight by flight: what the robot expects of the next one, what it had said of the last ones, and how often luck alone would have been right.
+export function flights({ calls, robot }, context) {
+  const next = robot.call(context);
   const { n, hits, expected } = robotScore(calls);
-  const flight = call.value === 1 ? "vai dar 1x" : `vai chegar ao ${call.value}x`;
-  return `Palpite do robô: ${flight}. Já acertou ${whole.format(hits)} de ${whole.format(n)}; à sorte seriam ${whole.format(Math.round(expected))}.`;
+  return {
+    next: next && { value: next.value, chance: next.normal },
+    last: calls.slice(-SHOWN).reverse().map(({ at, m, value, hit }) => ({ at, m, value, hit })),
+    score: n ? `O robô já acertou ${whole.format(hits)} de ${whole.format(n)}; à sorte seriam ${whole.format(Math.round(expected))}.` : ""
+  };
 }

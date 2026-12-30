@@ -23,8 +23,21 @@
         <h2>Entrar na próxima ronda?</h2>
         <p class="figure" id="light-title" role="status"></p>
         <p id="light-text"></p>
-        <p id="light-robot"></p>
       </div>
+    </section>
+
+    <section id="flights" hidden>
+      <div class="row">
+        <h2>Voo a voo</h2>
+        <label class="switch"><small>Falar em voz alta</small><input type="checkbox" id="voice" role="switch" /></label>
+      </div>
+      <p id="flight-now"></p>
+      <p id="flight-chance"></p>
+      <table class="numbers" id="flight-table">
+        <thead><tr><th>Hora</th><th>Foi a</th><th>O robô tinha dito</th></tr></thead>
+        <tbody id="flight-rows"></tbody>
+      </table>
+      <p class="note" id="flight-score"></p>
     </section>
 
     <nav role="tablist" aria-label="Vistas">

@@ -1,6 +1,6 @@
 import { allRounds, countPending, markSent, pendingRounds, saveRounds } from "./lib/db.js";
 import { isQuiet, nextReloadAt } from "./lib/guard.js";
-import { judge, robotSays } from "./lib/light.js";
+import { flights, judge } from "./lib/light.js";
 import { mergeSnapshot } from "./lib/merge.js";
 import { sendEvents, sendRounds } from "./lib/neon.js";
 import { proveRobot } from "./lib/robot.js";
@@ -55,9 +55,8 @@ async function judgeNext(state, added) {
   known = known ? [...known, ...added.map(forStudy)] : (await allRounds()).map(forStudy);
   const steps = inOrder(known);
   const context = nextContext(steps);
-  state.light = judge(study(steps), context);
+  state.light = { ...judge(study(steps), context), flights: flights(proveRobot(steps), context) };
   const { tone, title, text } = state.light;
-  if (tone === "bad") state.light.robot = robotSays(proveRobot(steps), context);
   if (tone !== "good") return chrome.notifications.clear("light");
   if (title === said) return;
   log(state, "light", `${title}. ${text}`);

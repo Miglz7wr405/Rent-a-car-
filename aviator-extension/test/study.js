@@ -84,8 +84,17 @@ try {
   await panel.getByText("Não entrar agora").waitFor();
   await panel.getByText(/^Analisei 216 oportunidades em 1.210 rondas e nenhuma deu lucro provado\.$/).waitFor();
   assert.deepEqual(await alerts(), [[], "5"]);
-  const robot = panel.locator("#light-robot");
-  assert.match(await robot.textContent(), /^Palpite do robô: vai (dar 1x|chegar ao (2|3|4|5|10)x)\. Já acertou \d+ de \d+; à sorte seriam \d+\.$/);
+  const flight = panel.locator("#flight-now");
+  assert.match(await flight.textContent(), /^Este foi a 5\.00x\. O próximo pode (não chegar a 2|chegar a (2|3|4|5|10))x\.$/);
+  assert.match(await panel.locator("#flight-chance").textContent(), /^\d+% de chance: em 100 voos, isto falha em \d+\.$/);
+  assert.match(await panel.locator("#flight-rows tr").first().textContent(), /^\d\d:\d\d5\.00x(chega a (2|3|4|5|10)x (✓|✗)|não chega a 2x ✗)$/);
+  assert.equal(await panel.locator("#flight-rows tr").count(), 5);
+  assert.match(await panel.locator("#flight-score").textContent(), /^O robô já acertou \d+ de \d+; à sorte seriam \d+\.$/);
+  await panel.evaluate(() => {
+    window.spoken = [];
+    chrome.tts.speak = (text, { lang }) => spoken.push(`${lang} ${text}`);
+  });
+  const spoken = () => panel.evaluate(() => window.spoken.splice(0));
   await shot("light-red");
 
   // A game with a habit: after 3 blues most flights go past 2x. The light waits for that moment.
@@ -98,16 +107,24 @@ try {
   const habit = [];
   for (let i = 0; i < 1800; i++) habit.push(past2(next() < (i > 2 && habit.slice(-3).every((m) => m < 2) ? 0.85 : 0.44)));
   habit.push(5, 1.5, 1.2, 1.9);
+  await panel.getByRole("switch", { name: "Falar em voz alta" }).check();
+  assert.deepEqual(await spoken(), ["pt-PT Voz ligada."]);
   await play(panel, habit);
   await panel.getByText(/^Entrar agora: sair em \d\.\d\dx$/).waitFor();
   assert.deepEqual(await alerts(), [["light"], "SIM"]);
-  assert.equal(await robot.textContent(), "", "only one voice when there is something proven");
+  assert.match(await flight.textContent(), /^Este foi a 1\.90x\. Entrar agora: sair em \d\.\d\dx\.$/, "only one voice when there is something proven");
+  assert.match((await spoken()).join("|"), /^pt-PT Este foi a 1,90\. Entrar agora: sair em \d(,\d\d)?\.$/);
   const { events } = await panel.evaluate(() => chrome.storage.local.get("events"));
   assert.match(events.at(-1).kind === "light" && events.at(-1).detail, /^Entrar agora: sair em /);
   await shot("light-green");
   await play(panel, [...habit, 2.5], { at: Date.now() });
   await panel.getByText("Não entrar nesta").waitFor();
   assert.deepEqual(await alerts(), [[], "1810"]);
+  assert.match((await spoken()).join("|"), /^pt-PT Este foi a 2,50\. Não entrar nesta\. O próximo pode (não )?chegar a \d+\.$/);
+  await panel.getByRole("switch", { name: "Falar em voz alta" }).uncheck();
+  await play(panel, [...habit, 2.5, 7], { at: Date.now() });
+  await panel.getByText(/^Este foi a 7\.00x\./).waitFor();
+  assert.deepEqual(await spoken(), [], "silent when the voice is off");
   await panel.getByRole("tab", { name: "Estudo" }).click();
   await panel.getByText("Há uma oportunidade provada").waitFor();
   assert.deepEqual(errors, []);

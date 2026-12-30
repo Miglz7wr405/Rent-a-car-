@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holds, STRATEGIES } from "../lib/ideas.js";
-import { judge, robotSays } from "../lib/light.js";
-import { proveRobot, robotProfit, robotScore } from "../lib/robot.js";
+import { flights, judge } from "../lib/light.js";
+import { CALLS, proveRobot, robotProfit, robotScore } from "../lib/robot.js";
 import { challenge, chances, coloursAfter, createTipster, familiar, hourOf, inOrder, luck, nextContext, profit, proveTips, record, sameColours, simulate, study } from "../lib/stats.js";
 
 function random(seed) {
@@ -75,15 +75,16 @@ test("the light is green only while a proven opportunity is there", () => {
   assert.equal(light(study([]), blues).title, "Não entrar ainda");
 });
 
-test("the robot's word comes with what luck alone would do", () => {
+test("flight by flight, the robot's word comes with what luck alone would do", () => {
   const next = random(5);
   const steps = inOrder(asRounds(Array.from({ length: 900 }, () => fair(next))));
   const proof = proveRobot(steps);
   const { n, hits, expected } = robotScore(proof.calls);
-  const said = robotSays(proof, nextContext(steps));
-  assert.match(said, /^Palpite do robô: vai (dar 1x|chegar ao (2|3|4|5|10)x)\. Já acertou \d+ de \d+; à sorte seriam \d+\.$/);
-  assert.deepEqual(said.match(/\d+/g).slice(-3).map(Number), [hits, n, Math.round(expected)]);
-  assert.equal(robotSays(proveRobot(steps.slice(0, 200)), nextContext(steps)), "", "too early to say anything");
+  const told = flights(proof, nextContext(steps));
+  assert.ok(CALLS.includes(told.next.value) && told.next.chance > 0 && told.next.chance < 1);
+  assert.deepEqual(told.last.map(({ m }) => m), steps.slice(-5).map(({ m }) => m).reverse());
+  assert.equal(told.score, `O robô já acertou ${hits} de ${n}; à sorte seriam ${Math.round(expected)}.`);
+  assert.deepEqual(flights(proveRobot(steps.slice(0, 200)), nextContext(steps)), { next: null, last: [], score: "" }, "too early to say anything");
 });
 
 test("says it is too early with few rounds", () => {

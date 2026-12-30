@@ -3,6 +3,7 @@ import { allRounds } from "./lib/db.js";
 import { QUIET } from "./lib/guard.js";
 import { colourOf } from "./lib/stats.js";
 import { showColours } from "./colours.js";
+import { showFlights } from "./flights.js";
 import { showRains } from "./rain.js";
 import { createStudy } from "./study.js";
 
@@ -82,11 +83,10 @@ function showLast(round) {
   $("last-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
 }
 
-function showLight({ tone, title, text, robot = "" }) {
+function showLight({ tone, title, text }) {
   $("light").dataset.tone = tone;
   if ($("light-title").textContent !== title) $("light-title").textContent = title; // said aloud only when it changes
   $("light-text").textContent = text;
-  $("light-robot").textContent = robot;
 }
 
 function show(data) {
@@ -94,7 +94,9 @@ function show(data) {
   $("status").dataset.tone = tone;
   $("status-title").textContent = title;
   $("status-detail").textContent = detail;
-  showLight((tone === "good" && data.light) || WAITING);
+  const light = (tone === "good" && data.light) || WAITING;
+  showLight(light);
+  showFlights(light, data.lastRound, data.lastRoundAt);
 
   const total = data.tally.blue + data.tally.purple + data.tally.pink;
   $("total").textContent = number.format(total);
