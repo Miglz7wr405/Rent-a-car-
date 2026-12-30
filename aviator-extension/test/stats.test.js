@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holds, STRATEGIES } from "../lib/ideas.js";
-import { judge } from "../lib/light.js";
+import { judge, robotSays } from "../lib/light.js";
 import { proveRobot, robotProfit, robotScore } from "../lib/robot.js";
 import { challenge, chances, coloursAfter, createTipster, familiar, hourOf, inOrder, luck, nextContext, profit, proveTips, record, sameColours, simulate, study } from "../lib/stats.js";
 
@@ -64,15 +64,26 @@ test("the light is green only while a proven opportunity is there", () => {
   const blues = [1.5, 1.2, 1.9];
   const green = light(rigged, [5, ...blues]);
   assert.equal(green.tone, "good");
-  assert.match(green.title, /^Podes entrar: sair em \d+\.\d\dx$/);
+  assert.match(green.title, /^Entrar agora: sair em \d+\.\d\dx$/);
   assert.match(green.text, /^Motivo: depois de 3 azuis/);
-  assert.equal(light(rigged, [...blues, 5]).title, "Não entres nesta");
+  assert.equal(light(rigged, [...blues, 5]).title, "Não entrar nesta");
 
   const honest = light(study(inOrder(asRounds(Array.from({ length: 1200 }, () => fair(next))))), blues);
-  assert.deepEqual([honest.tone, honest.title], ["bad", "Não entres"]);
+  assert.deepEqual([honest.tone, honest.title], ["bad", "Não entrar agora"]);
   assert.match(honest.text, /^Analisei 216 oportunidades em 1.200 rondas e nenhuma deu lucro provado\.$/);
   assert.match(light({ ...rigged, proven: [] }, blues).text, /Há uma pista, sair em .*, mas ainda pode ser sorte\.$/);
-  assert.equal(light(study([]), blues).title, "Ainda não entres");
+  assert.equal(light(study([]), blues).title, "Não entrar ainda");
+});
+
+test("the robot's word comes with what luck alone would do", () => {
+  const next = random(5);
+  const steps = inOrder(asRounds(Array.from({ length: 900 }, () => fair(next))));
+  const proof = proveRobot(steps);
+  const { n, hits, expected } = robotScore(proof.calls);
+  const said = robotSays(proof, nextContext(steps));
+  assert.match(said, /^Palpite do robô: vai (dar 1x|chegar ao (2|3|4|5|10)x)\. Já acertou \d+ de \d+; à sorte seriam \d+\.$/);
+  assert.deepEqual(said.match(/\d+/g).slice(-3).map(Number), [hits, n, Math.round(expected)]);
+  assert.equal(robotSays(proveRobot(steps.slice(0, 200)), nextContext(steps)), "", "too early to say anything");
 });
 
 test("says it is too early with few rounds", () => {

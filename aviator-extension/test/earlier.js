@@ -23,6 +23,9 @@ try {
   await play(panel, [...rounds.slice(-22).map(({ m }) => m), 1.5, 3, 1.2]);
   await panel.getByText(/^Analisei 216 oportunidades em 1.203 rondas/).waitFor();
   assert.deepEqual(await saved(), { total: 1203, streams: 1, toSend: 3 });
+  const installs = () => panel.evaluate(async () => (await chrome.storage.local.get("events")).events.filter(({ kind }) => kind === "installed").map(({ detail }) => detail));
+  const version = await panel.evaluate(() => `versão ${chrome.runtime.getManifest().version}`);
+  assert.deepEqual(await installs(), [version]);
   if (process.argv[2]) await panel.screenshot({ path: join(process.argv[2], "earlier.png") });
 
   // Loading the extension again brings nothing twice.
@@ -30,6 +33,7 @@ try {
   panel = await openPanel();
   await total(1203);
   assert.deepEqual(await saved(), { total: 1203, streams: 1, toSend: 3 });
+  assert.deepEqual(await installs(), [version, version]);
   assert.deepEqual(errors, []);
   console.log("ok earlier rounds");
 } finally {

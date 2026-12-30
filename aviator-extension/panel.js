@@ -82,10 +82,11 @@ function showLast(round) {
   $("last-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
 }
 
-function showLight({ tone, title, text }) {
+function showLight({ tone, title, text, robot = "" }) {
   $("light").dataset.tone = tone;
   if ($("light-title").textContent !== title) $("light-title").textContent = title; // said aloud only when it changes
   $("light-text").textContent = text;
+  $("light-robot").textContent = robot;
 }
 
 function show(data) {

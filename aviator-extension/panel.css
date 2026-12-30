@@ -165,6 +165,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 #light h2 { margin-bottom: 8px; }
 #light-title { font-size: 28px; }
 #light-text { margin-top: 8px; }
+#light-robot { margin-top: 10px; color: inherit; }
+#light-robot:empty { display: none; }
 #tip-exit, #robot-call { font-size: 34px; }
 #robot-text { margin-top: 6px; }
 #tip-last { list-style: none; padding: 0; display: flex; gap: 5px; }

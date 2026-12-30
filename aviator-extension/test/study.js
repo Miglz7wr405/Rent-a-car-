@@ -81,9 +81,11 @@ try {
   await panel.getByRole("tab", { name: "Palpites", selected: true }).waitFor();
   await panel.getByText("À espera do jogo").waitFor();
   await play(panel, [1.5, 3, 1.2, 1.9, 5]);
-  await panel.getByText("Não entres", { exact: true }).waitFor();
+  await panel.getByText("Não entrar agora").waitFor();
   await panel.getByText(/^Analisei 216 oportunidades em 1.210 rondas e nenhuma deu lucro provado\.$/).waitFor();
   assert.deepEqual(await alerts(), [[], "5"]);
+  const robot = panel.locator("#light-robot");
+  assert.match(await robot.textContent(), /^Palpite do robô: vai (dar 1x|chegar ao (2|3|4|5|10)x)\. Já acertou \d+ de \d+; à sorte seriam \d+\.$/);
   await shot("light-red");
 
   // A game with a habit: after 3 blues most flights go past 2x. The light waits for that moment.
@@ -97,11 +99,14 @@ try {
   for (let i = 0; i < 1800; i++) habit.push(past2(next() < (i > 2 && habit.slice(-3).every((m) => m < 2) ? 0.85 : 0.44)));
   habit.push(5, 1.5, 1.2, 1.9);
   await play(panel, habit);
-  await panel.getByText(/^Podes entrar: sair em \d\.\d\dx$/).waitFor();
+  await panel.getByText(/^Entrar agora: sair em \d\.\d\dx$/).waitFor();
   assert.deepEqual(await alerts(), [["light"], "SIM"]);
+  assert.equal(await robot.textContent(), "", "only one voice when there is something proven");
+  const { events } = await panel.evaluate(() => chrome.storage.local.get("events"));
+  assert.match(events.at(-1).kind === "light" && events.at(-1).detail, /^Entrar agora: sair em /);
   await shot("light-green");
   await play(panel, [...habit, 2.5], { at: Date.now() });
-  await panel.getByText("Não entres nesta").waitFor();
+  await panel.getByText("Não entrar nesta").waitFor();
   assert.deepEqual(await alerts(), [[], "1810"]);
   await panel.getByRole("tab", { name: "Estudo" }).click();
   await panel.getByText("Há uma oportunidade provada").waitFor();

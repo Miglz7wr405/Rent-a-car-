@@ -1,12 +1,14 @@
 import { allRounds, countPending, markSent, pendingRounds, saveRounds } from "./lib/db.js";
 import { isQuiet, nextReloadAt } from "./lib/guard.js";
-import { judge } from "./lib/light.js";
+import { judge, robotSays } from "./lib/light.js";
 import { mergeSnapshot } from "./lib/merge.js";
 import { sendEvents, sendRounds } from "./lib/neon.js";
+import { proveRobot } from "./lib/robot.js";
 import { colourOf, inOrder, nextContext, study } from "./lib/stats.js";
 
 const SEND_EVERY = 10 * 60_000;
 const SEND_AT_ONCE = 60;
+const URGENT = ["light", "installed"];
 const BATCH = 100;
 const RAINS_KEPT = 400;
 const COLLECTOR = ["lib/read.js", "lib/record.js", "content.js"];
@@ -52,10 +54,14 @@ async function judgeNext(state, added) {
   state.light = null;
   known = known ? [...known, ...added.map(forStudy)] : (await allRounds()).map(forStudy);
   const steps = inOrder(known);
-  state.light = judge(study(steps), nextContext(steps));
+  const context = nextContext(steps);
+  state.light = judge(study(steps), context);
   const { tone, title, text } = state.light;
-  if (tone !== "good") await chrome.notifications.clear("light");
-  else if (title !== said) await chrome.notifications.create("light", { type: "basic", iconUrl: "icons/128.png", title, message: text, priority: 2 });
+  if (tone === "bad") state.light.robot = robotSays(proveRobot(steps), context);
+  if (tone !== "good") return chrome.notifications.clear("light");
+  if (title === said) return;
+  log(state, "light", `${title}. ${text}`);
+  await chrome.notifications.create("light", { type: "basic", iconUrl: "icons/128.png", title, message: text, priority: 2 });
 }
 
 // A new copy of the extension has nothing saved, so the rounds of the copies before it come inside the package.
@@ -199,7 +205,8 @@ async function deliver(state, { force = false } = {}) {
   const waiting = await countPending();
   if (!waiting && !state.events.length) return;
   const recent = state.sent.at && !state.sent.error && Date.now() - state.sent.at < SEND_EVERY;
-  if (recent && waiting < SEND_AT_ONCE && !force) return;
+  const urgent = force || state.events.some(({ kind }) => URGENT.includes(kind));
+  if (recent && waiting < SEND_AT_ONCE && !urgent) return;
   try {
     for (let batch; (batch = await pendingRounds(BATCH)).length; ) {
       await sendRounds(neon, state.clientId, batch);
@@ -292,7 +299,12 @@ chrome.tabs.onRemoved.addListener((tabId) =>
   })
 );
 
-chrome.runtime.onInstalled.addListener(() => withState(bringEarlier));
+chrome.runtime.onInstalled.addListener(() =>
+  withState((state) => {
+    log(state, "installed", `versão ${chrome.runtime.getManifest().version}`);
+    return bringEarlier(state);
+  })
+);
 
 // Tab numbers change when Chrome restarts, so the old one must not be trusted.
 chrome.runtime.onStartup.addListener(() => withState((state) => state.game && gameClosed(state)));
