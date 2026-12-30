@@ -69,22 +69,29 @@
     <main id="tips" role="tabpanel" aria-labelledby="tab-tips" hidden>
       <section>
         <h2>Palpite para a próxima ronda</h2>
-        <div id="tip-choice" role="radiogroup" aria-label="Onde sair"></div>
-        <p class="figure" id="tip-chance"></p>
+        <p class="note" id="tip-label">Quero acertar em</p>
+        <div id="tip-choice" role="radiogroup" aria-labelledby="tip-label"></div>
+        <p class="figure" id="tip-exit"></p>
         <p id="tip-text"></p>
         <dl id="tip-facts"></dl>
         <p class="clue" id="tip-clue" hidden></p>
       </section>
 
       <section>
-        <h2>Cor da próxima ronda</h2>
+        <h2>Deu isto, a seguir costuma dar <span>a mais nova primeiro</span></h2>
+        <ol id="tip-last" aria-label="Últimas rondas, a mais nova primeiro"></ol>
         <div class="share" id="tip-share" aria-hidden="true"></div>
-        <table><tbody id="tip-colours"></tbody></table>
+        <table>
+          <thead class="sr"><tr><th>Cor</th><th>Vezes</th><th>Parte</th></tr></thead>
+          <tbody id="tip-colours"></tbody>
+        </table>
+        <p class="note" id="tip-same"></p>
       </section>
 
       <section>
         <h2>Placar com dinheiro fictício</h2>
         <p id="score-text"></p>
+        <p class="note" id="score-all"></p>
         <ol id="score" aria-label="Últimos palpites"></ol>
         <button id="score-reset" type="button">Recomeçar placar</button>
       </section>

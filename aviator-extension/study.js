@@ -1,11 +1,26 @@
 import { showColours } from "./colours.js";
 import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
-import { chances, colourOf, holds, inOrder, MIN_ROUNDS, nextContext, simulate, STRATEGIES, study } from "./lib/stats.js";
+import {
+  chances,
+  coloursAfter,
+  createTipster,
+  holds,
+  inOrder,
+  MIN_ROUNDS,
+  nextContext,
+  profit,
+  proveTips,
+  sameColours,
+  simulate,
+  STRATEGIES,
+  study
+} from "./lib/stats.js";
 
 const $ = (id) => document.getElementById(id);
 const EVERY = 5_000;
-const EXITS = [1.07, 1.5, 2, 10];
+const WANTED = [0.9, 0.8, 0.65, 0.5];
+const STRONG = 0.001; // about twenty moments are compared, so an ordinary 5% would raise false hopes
 const whole = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0, useGrouping: "always" });
 const money = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
 const signed = (value, format) => {
@@ -97,50 +112,69 @@ function drawChart({ curve }, bank, rounds) {
   $("chart").replaceChildren(svg, tip);
 }
 
+const NAMES = { blue: "azul", purple: "roxo", pink: "rosa" };
+
 function showTip({ steps, rounds, verdict, prefs, choose }) {
-  const { stake, exit, since } = prefs;
+  const { stake, wanted, since } = prefs;
   $("tip-choice").replaceChildren(
-    ...EXITS.map((target) => {
-      const pick = el("button", { type: "button", role: "radio", ariaChecked: String(target === exit), text: at(target) });
-      pick.onclick = () => choose(target);
+    ...WANTED.map((share) => {
+      const pick = el("button", { type: "button", role: "radio", ariaChecked: String(share === wanted), text: percent(share, 0) });
+      pick.onclick = () => choose(share);
       return pick;
     })
   );
-  const { n, chance, margin, needed, average } = chances(steps).find(({ target }) => target === exit);
-  $("tip-chance").textContent = n ? percent(chance, 0) : "–";
-  $("tip-text").textContent = n
-    ? `de chance de chegar a ${at(exit)}, medida em ${whole.format(n)} rondas (±${percent(margin)}).`
-    : "Ainda não há rondas para medir.";
-  const facts = [
-    ["Se acertar, ganhas", `${money.format(stake * (exit - 1))} MZN`],
-    ["Se falhar, perdes", `${money.format(stake)} MZN`],
-    ["Tinha de acertar, para empatar", percent(needed)],
-    ["Em média, por aposta", n ? `${signed(average * stake, money)} MZN` : "–"]
-  ];
-  $("tip-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
 
   const context = nextContext(rounds);
+  const tipster = createTipster();
+  steps.forEach(tipster.learn);
+  const tip = tipster.tip(context, wanted);
+  $("tip-exit").textContent = tip ? `Sair em ${at(tip.target)}` : "–";
+  const moment = tip?.after.length ? `vezes em que tinha acabado de dar ${tip.after.map((c) => NAMES[c]).join(", antes ")}` : "rondas";
+  $("tip-text").textContent = tip
+    ? `${percent(tip.chance, 0)} de chance (±${percent(tip.margin, 0)}), medida em ${whole.format(tip.n)} ${moment}.`
+    : "Ainda não há rondas para medir.";
+  const facts = tip
+    ? [
+        ["Se acertar, ganhas", `${money.format(stake * (tip.target - 1))} MZN`],
+        ["Se falhar, perdes", `${money.format(stake)} MZN`],
+        ["Tinha de acertar, para empatar", percent(1 / tip.target)]
+      ]
+    : [];
+  $("tip-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
+
   const clue = verdict.passed.find(({ name }) => holds(name, context));
   $("tip-clue").hidden = !clue;
   if (clue) {
     $("tip-clue").textContent = `Pista ativa agora: ${at(clue.target)} ${clue.name}, ${clue.wins} de ${clue.n} nas rondas novas. Ainda sem prova.`;
   }
 
-  const tally = { blue: 0, purple: 0, pink: 0 };
-  for (const { m } of steps) tally[colourOf(m)]++;
-  showColours($("tip-share"), $("tip-colours"), tally);
+  const after = tip?.after ?? [];
+  const all = coloursAfter(steps, []);
+  const next = coloursAfter(steps, after);
+  $("tip-last").replaceChildren(...after.map((colour) => el("li", { className: colour, text: NAMES[colour] })));
+  showColours($("tip-share"), $("tip-colours"), next);
+  $("tip-same").textContent = !after.length
+    ? "Todas as rondas juntas. Com mais dados, passa a olhar para as últimas cores."
+    : sameColours(next, all) < STRONG
+      ? "Diferente do normal, mais do que o acaso costuma dar. Pode ser uma pista: pede ao Claude para confirmar."
+      : `Igual ao normal, dentro do acaso. No geral dá azul ${percent(all.blue / steps.length, 0)}, roxo ${percent(all.purple / steps.length, 0)} e rosa ${percent(all.pink / steps.length, 0)}.`;
 
-  const played = rounds.filter((round) => round.live && round.at >= since).sort((a, b) => a.at - b.at);
-  const wins = played.filter(({ m }) => m >= exit).length;
-  const result = stake * (wins * exit - played.length);
+  const proof = proveTips(steps, wanted);
+  const score = (list) => `${whole.format(list.filter(({ hit }) => hit).length)} certos em ${whole.format(list.length)}`;
+  const played = proof.filter((round) => round.live && round.at >= since);
   $("score-text").textContent = played.length
-    ? `${wins} certos em ${whole.format(played.length)} palpites de ${at(exit)}. Resultado: ${signed(result, money)} MZN.`
+    ? `${score(played)}. Resultado: ${signed(profit(played, stake), money)} MZN.`
     : "O placar começa na próxima ronda que a extensão vir ao vivo.";
+  $("score-all").textContent = proof.length
+    ? `Desde o início: ${score(proof)} (${percent(proof.filter(({ hit }) => hit).length / proof.length, 0)}). Resultado com apostas de ${money.format(stake)} MZN: ${signed(profit(proof, stake), money)} MZN.`
+    : "";
   $("score").replaceChildren(
     ...played
       .slice(-20)
       .reverse()
-      .map(({ m }) => el("li", { className: m >= exit ? "hit" : "miss", text: `${m >= exit ? "✓" : "✗"} ${m.toFixed(2)}x` }))
+      .map(({ m, target, hit }) =>
+        el("li", { className: hit ? "hit" : "miss", text: `${hit ? "✓" : "✗"} ${at(target)}`, title: `O avião caiu em ${at(m)}` })
+      )
   );
 }
 
@@ -153,7 +187,7 @@ export function createStudy() {
   let visible = false;
   let picked = 2;
   let latest = 0;
-  const prefs = { stake: 5, bank: 500, exit: 2, since: Date.now() };
+  const prefs = { stake: 5, bank: 500, wanted: 0.8, since: Date.now() };
   const savePrefs = (changes) => {
     Object.assign(prefs, changes);
     chrome.storage.local.set({ prefs });
@@ -162,7 +196,7 @@ export function createStudy() {
 
   function render() {
     const focused = document.activeElement?.closest("#tip-choice");
-    showTip({ steps, rounds, verdict, prefs, choose: (exit) => savePrefs({ exit }) });
+    showTip({ steps, rounds, verdict, prefs, choose: (wanted) => savePrefs({ wanted }) });
     if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
     showChances(chances(steps), prefs.stake);
     const results = STRATEGIES.map((strategy) => simulate(steps, strategy, prefs));

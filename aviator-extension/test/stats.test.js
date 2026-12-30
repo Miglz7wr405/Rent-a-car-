@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chances, holds, inOrder, luck, nextContext, simulate, STRATEGIES, study } from "../lib/stats.js";
+import { chances, coloursAfter, createTipster, holds, inOrder, luck, nextContext, profit, proveTips, sameColours, simulate, STRATEGIES, study } from "../lib/stats.js";
 
 function random(seed) {
   return () => {
@@ -83,4 +83,36 @@ test("knows what comes right before the next round, only in the room being watch
   assert.equal(holds("depois de 3 azuis seguidos", context), true);
   assert.equal(holds("depois de 4 azuis seguidos", context), false);
   assert.equal(nextContext([]), null);
+});
+
+test("tips hit as often as asked, and still lose money in a fair 97% game", () => {
+  const next = random(4);
+  const steps = inOrder(asRounds(Array.from({ length: 20_000 }, () => fair(next))));
+  for (const wanted of [0.9, 0.8, 0.65, 0.5]) {
+    const played = proveTips(steps, wanted);
+    const share = played.filter(({ hit }) => hit).length / played.length;
+    assert.ok(Math.abs(share - wanted) < 0.02, `${wanted}: ${share}`);
+    assert.ok(profit(played, 5) < 0);
+  }
+});
+
+test("tips never see the round they are about", () => {
+  const values = Array.from({ length: 400 }, (_, i) => 1.1 + (i % 50) / 10);
+  const played = proveTips(inOrder(asRounds(values)), 0.8);
+  const changed = proveTips(inOrder(asRounds([...values.slice(0, -1), 999])), 0.8);
+  assert.equal(played.length, 100);
+  assert.equal(changed.at(-1).target, played.at(-1).target);
+});
+
+test("follows what usually comes after the last colours", () => {
+  const values = Array.from({ length: 600 }, (_, i) => [1.2, 1.2, 1.2, 5][i % 4]);
+  const steps = inOrder(asRounds(values));
+  const tipster = createTipster();
+  steps.forEach(tipster.learn);
+  const tip = tipster.tip({ last: ["blue", "blue", "blue"] }, 0.8);
+  assert.deepEqual([tip.target, tip.after.length], [5, 3]);
+  const after = coloursAfter(steps, ["blue", "blue", "blue"]);
+  assert.equal(after.blue, 0);
+  assert.ok(sameColours(after, coloursAfter(steps, [])) < 0.001);
+  assert.ok(sameColours({ blue: 53, purple: 39, pink: 8 }, { blue: 530, purple: 390, pink: 80 }) > 0.99);
 });

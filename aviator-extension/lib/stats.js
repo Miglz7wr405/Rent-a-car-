@@ -4,6 +4,9 @@ const TRAIN_SHARE = 0.7;
 const MIN_TRAIN = 50;
 const MIN_TEST = 30;
 const RISK = 0.05;
+const LOOK_BACK = 3;
+const ENOUGH_ALIKE = 40;
+const WARM_UP = 300;
 
 export const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
 
@@ -48,12 +51,13 @@ export function inOrder(rounds) {
     .sort((a, b) => a[0].at - b[0].at)
     .flatMap((list) => {
       let before = null;
-      return list.map(({ m, bets, open }) => {
-        const step = { m, before };
+      return list.map(({ m, bets, open, at, live }) => {
+        const step = { m, at, live, before };
         const colour = colourOf(m);
         before = {
           m,
           colour,
+          last: [colour, ...(before?.last ?? [])].slice(0, LOOK_BACK),
           blues: colour === "blue" ? (before?.blues ?? 0) + 1 : 0,
           dry: colour === "pink" ? 0 : (before?.dry ?? 0) + 1,
           stayed: bets ? open / bets : undefined
@@ -152,4 +156,67 @@ export function simulate(steps, { target, when, double }, { stake, bank }) {
     curve.push([i + 1, balance]);
   }
   return { balance, result: balance - bank, lowest, bets, wins, brokeAt, curve };
+}
+
+// "It gave this, so what usually comes next?" Learns round by round and answers from the most similar past:
+// the same last three colours, or two, or one, or everything when there are too few examples.
+export function createTipster() {
+  const seen = new Map();
+  const keys = (context) => Array.from({ length: (context?.last.length ?? 0) + 1 }, (_, size) => (context?.last ?? []).slice(0, size).join());
+
+  return {
+    learn({ m, before }) {
+      for (const key of keys(before)) {
+        if (!seen.has(key)) seen.set(key, []);
+        const list = seen.get(key);
+        let [low, high] = [0, list.length];
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (list[middle] > m) low = middle + 1;
+          else high = middle;
+        }
+        list.splice(low, 0, m);
+      }
+    },
+    // The furthest exit that was reached at least `wanted` of the time in similar moments.
+    tip(context, wanted) {
+      const alike = keys(context).reverse().find((key) => !key || seen.get(key)?.length >= ENOUGH_ALIKE);
+      const list = seen.get(alike) ?? [];
+      const n = list.length;
+      if (!n) return null;
+      const target = Math.max(1.01, list[Math.ceil(wanted * n) - 1]);
+      const wins = list.filter((m) => m >= target).length;
+      return { target, n, chance: wins / n, margin: margin(wins, n), after: alike ? alike.split(",") : [] };
+    }
+  };
+}
+
+// Plays the tips over the collected rounds, each one made only with the rounds before it.
+export function proveTips(steps, wanted) {
+  const tipster = createTipster();
+  const played = [];
+  for (const [i, step] of steps.entries()) {
+    const tip = i >= WARM_UP && step.before ? tipster.tip(step.before, wanted) : null;
+    if (tip) played.push({ m: step.m, at: step.at, live: step.live, target: tip.target, hit: step.m >= tip.target });
+    tipster.learn(step);
+  }
+  return played;
+}
+
+export const profit = (played, stake) => played.reduce((sum, { hit, target }) => sum + (hit ? stake * (target - 1) : -stake), 0);
+
+export function coloursAfter(steps, after) {
+  const tally = { blue: 0, purple: 0, pink: 0 };
+  for (const { m, before } of steps) if (after.every((colour, i) => before?.last[i] === colour)) tally[colourOf(m)]++;
+  return tally;
+}
+
+// Chance of a difference this big between the two colour splits if nothing were going on.
+export function sameColours(part, whole) {
+  const [n, all] = [part, whole].map((t) => t.blue + t.purple + t.pink);
+  const score = Object.keys(whole).reduce((sum, key) => {
+    const expected = (whole[key] / all) * n;
+    return expected ? sum + (part[key] - expected) ** 2 / expected : sum;
+  }, 0);
+  return Math.exp(-score / 2);
 }

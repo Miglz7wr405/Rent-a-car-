@@ -60,10 +60,14 @@ try {
   });
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Palpites" }).click();
-  await panel.getByText("2 certos em 5 palpites de 2.00x. Resultado: −5,00 MZN.").waitFor();
-  assert.equal(await panel.locator("#tip-chance").textContent(), `${Math.round((100 * (wins + 2)) / 1205)}%`);
-  await panel.getByRole("radio", { name: "1.50x" }).click();
-  await panel.getByText("4 certos em 5 palpites de 1.50x. Resultado: +5,00 MZN.").waitFor();
+  await panel.getByText(/^Sair em 1\.\d\dx$/).waitFor();
+  await panel.getByText(/ certos em 5\. Resultado/).waitFor();
+  assert.match(await panel.locator("#tip-text").textContent(), /^8\d% de chance/);
+  const easy = await panel.locator("#tip-exit").textContent();
+  await panel.getByRole("radio", { name: "50%" }).click();
+  assert.notEqual(await panel.locator("#tip-exit").textContent(), easy);
+  await panel.getByRole("radio", { name: "80%" }).click();
+  assert.match(await panel.locator("#score-all").textContent(), /certos em 905 \((7[5-9]|8[0-5])%\)/);
   await shot("tips");
   await panel.getByRole("button", { name: "Recomeçar placar" }).click();
   await panel.getByText("O placar começa na próxima ronda").waitFor();
