@@ -17,6 +17,7 @@
 
     <nav role="tablist" aria-label="Vistas">
       <button type="button" role="tab" id="tab-collect" aria-controls="collect" aria-selected="true">Recolha</button>
+      <button type="button" role="tab" id="tab-tips" aria-controls="tips" aria-selected="false">Palpites</button>
       <button type="button" role="tab" id="tab-study" aria-controls="study" aria-selected="false">Estudo</button>
     </nav>
 
@@ -62,6 +63,30 @@
           <p>Cópia de tudo num ficheiro.</p>
           <button id="export" type="button">Guardar cópia</button>
         </div>
+      </section>
+    </main>
+
+    <main id="tips" role="tabpanel" aria-labelledby="tab-tips" hidden>
+      <section>
+        <h2>Palpite para a próxima ronda</h2>
+        <div id="tip-choice" role="radiogroup" aria-label="Onde sair"></div>
+        <p class="figure" id="tip-chance"></p>
+        <p id="tip-text"></p>
+        <dl id="tip-facts"></dl>
+        <p class="clue" id="tip-clue" hidden></p>
+      </section>
+
+      <section>
+        <h2>Cor da próxima ronda</h2>
+        <div class="share" id="tip-share" aria-hidden="true"></div>
+        <table><tbody id="tip-colours"></tbody></table>
+      </section>
+
+      <section>
+        <h2>Placar com dinheiro fictício</h2>
+        <p id="score-text"></p>
+        <ol id="score" aria-label="Últimos palpites"></ol>
+        <button id="score-reset" type="button">Recomeçar placar</button>
       </section>
     </main>
 

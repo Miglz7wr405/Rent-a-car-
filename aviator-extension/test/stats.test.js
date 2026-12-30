@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chances, inOrder, luck, simulate, STRATEGIES, study } from "../lib/stats.js";
+import { chances, holds, inOrder, luck, nextContext, simulate, STRATEGIES, study } from "../lib/stats.js";
 
 function random(seed) {
   return () => {
@@ -74,4 +74,13 @@ test("in a fair 97% game every ready-made strategy loses in the long run", () =>
     const { result, bets } = simulate(steps, s, { stake: 5, bank: s.double ? 5000 : 1e9 });
     assert.ok(result < 0, `${s.name}: ${result} in ${bets} bets`);
   }
+});
+
+test("knows what comes right before the next round, only in the room being watched", () => {
+  const rounds = [...asRounds([12, 1.1, 1.2, 1.3], "now").map((r) => ({ ...r, at: r.at + 100 })), ...asRounds([1.1, 1.1, 1.1], "old")];
+  const context = nextContext(rounds);
+  assert.deepEqual([context.m, context.blues, context.dry], [1.3, 3, 3]);
+  assert.equal(holds("depois de 3 azuis seguidos", context), true);
+  assert.equal(holds("depois de 4 azuis seguidos", context), false);
+  assert.equal(nextContext([]), null);
 });

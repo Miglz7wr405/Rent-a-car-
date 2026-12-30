@@ -63,6 +63,16 @@ export function inOrder(rounds) {
     });
 }
 
+// What is known right now, before the next round of the room being watched.
+export function nextContext(rounds) {
+  const latest = rounds.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
+  if (!latest) return null;
+  const room = rounds.filter(({ stream }) => stream === latest.stream);
+  return inOrder([...room, { stream: latest.stream, idx: Infinity, at: latest.at, m: 1 }]).at(-1).before;
+}
+
+export const holds = (name, context) => condition(name)(context);
+
 const average = (wins, n, target) => (n ? (wins / n) * target - 1 : 0);
 
 // 95% Wilson interval, as centre-free half width around the measured share.

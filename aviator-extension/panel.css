@@ -27,7 +27,7 @@ body {
 
 main { display: grid; gap: 10px; }
 
-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 nav button { border: 0; background: none; color: var(--soft); font-weight: 600; }
 nav button[aria-selected="true"] { background: #2a2f39; color: var(--ink); }
 
@@ -146,3 +146,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 #chart .balance { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
 #chart .marker { fill: var(--blue); stroke: var(--card); stroke-width: 2; }
 #chart .tip { position: absolute; top: -6px; right: 0; background: #2a2f39; color: var(--ink); border-radius: 7px; padding: 4px 8px; font-size: 12px; pointer-events: none; }
+
+#tip-choice { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 16px; }
+#tip-choice button { padding: 7px 4px; }
+#tip-choice [aria-checked="true"] { border-color: var(--ink); background: #2a2f39; font-weight: 700; }
+#tip-text { margin: 6px 0 14px; }
+.clue { margin-top: 12px; padding: 9px 11px; border-left: 3px solid #d28e05; background: #1b1e25; border-radius: 4px; color: var(--ink); }
+
+#score { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 5px; }
+#score li { background: #1b1e25; border-radius: 4px; padding: 3px 7px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#score .miss { color: var(--soft); }

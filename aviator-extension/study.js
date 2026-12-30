@@ -1,9 +1,11 @@
+import { showColours } from "./colours.js";
 import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
-import { chances, inOrder, MIN_ROUNDS, simulate, STRATEGIES, study } from "./lib/stats.js";
+import { chances, colourOf, holds, inOrder, MIN_ROUNDS, nextContext, simulate, STRATEGIES, study } from "./lib/stats.js";
 
 const $ = (id) => document.getElementById(id);
-const EVERY = 20_000;
+const EVERY = 5_000;
+const EXITS = [1.07, 1.5, 2, 10];
 const whole = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0, useGrouping: "always" });
 const money = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
 const signed = (value, format) => {
@@ -95,16 +97,73 @@ function drawChart({ curve }, bank, rounds) {
   $("chart").replaceChildren(svg, tip);
 }
 
+function showTip({ steps, rounds, verdict, prefs, choose }) {
+  const { stake, exit, since } = prefs;
+  $("tip-choice").replaceChildren(
+    ...EXITS.map((target) => {
+      const pick = el("button", { type: "button", role: "radio", ariaChecked: String(target === exit), text: at(target) });
+      pick.onclick = () => choose(target);
+      return pick;
+    })
+  );
+  const { n, chance, margin, needed, average } = chances(steps).find(({ target }) => target === exit);
+  $("tip-chance").textContent = n ? percent(chance, 0) : "–";
+  $("tip-text").textContent = n
+    ? `de chance de chegar a ${at(exit)}, medida em ${whole.format(n)} rondas (±${percent(margin)}).`
+    : "Ainda não há rondas para medir.";
+  const facts = [
+    ["Se acertar, ganhas", `${money.format(stake * (exit - 1))} MZN`],
+    ["Se falhar, perdes", `${money.format(stake)} MZN`],
+    ["Tinha de acertar, para empatar", percent(needed)],
+    ["Em média, por aposta", n ? `${signed(average * stake, money)} MZN` : "–"]
+  ];
+  $("tip-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
+
+  const context = nextContext(rounds);
+  const clue = verdict.passed.find(({ name }) => holds(name, context));
+  $("tip-clue").hidden = !clue;
+  if (clue) {
+    $("tip-clue").textContent = `Pista ativa agora: ${at(clue.target)} ${clue.name}, ${clue.wins} de ${clue.n} nas rondas novas. Ainda sem prova.`;
+  }
+
+  const tally = { blue: 0, purple: 0, pink: 0 };
+  for (const { m } of steps) tally[colourOf(m)]++;
+  showColours($("tip-share"), $("tip-colours"), tally);
+
+  const played = rounds.filter((round) => round.live && round.at >= since).sort((a, b) => a.at - b.at);
+  const wins = played.filter(({ m }) => m >= exit).length;
+  const result = stake * (wins * exit - played.length);
+  $("score-text").textContent = played.length
+    ? `${wins} certos em ${whole.format(played.length)} palpites de ${at(exit)}. Resultado: ${signed(result, money)} MZN.`
+    : "O placar começa na próxima ronda que a extensão vir ao vivo.";
+  $("score").replaceChildren(
+    ...played
+      .slice(-20)
+      .reverse()
+      .map(({ m }) => el("li", { className: m >= exit ? "hit" : "miss", text: `${m >= exit ? "✓" : "✗"} ${m.toFixed(2)}x` }))
+  );
+}
+
 export function createStudy() {
   let steps = [];
+  let rounds = [];
+  let verdict = study(steps);
   let counted = -1;
   let readAt = 0;
   let visible = false;
   let picked = 2;
   let latest = 0;
-  const prefs = { stake: 5, bank: 500 };
+  const prefs = { stake: 5, bank: 500, exit: 2, since: Date.now() };
+  const savePrefs = (changes) => {
+    Object.assign(prefs, changes);
+    chrome.storage.local.set({ prefs });
+    render();
+  };
 
   function render() {
+    const focused = document.activeElement?.closest("#tip-choice");
+    showTip({ steps, rounds, verdict, prefs, choose: (exit) => savePrefs({ exit }) });
+    if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
     showChances(chances(steps), prefs.stake);
     const results = STRATEGIES.map((strategy) => simulate(steps, strategy, prefs));
     const chosen = results[picked];
@@ -136,8 +195,10 @@ export function createStudy() {
   async function read() {
     readAt = Date.now();
     counted = latest;
-    steps = inOrder(await allRounds());
-    showVerdict(study(steps));
+    rounds = await allRounds();
+    steps = inOrder(rounds);
+    verdict = study(steps);
+    showVerdict(verdict);
     render();
   }
 
@@ -145,14 +206,13 @@ export function createStudy() {
     $(key).value = prefs[key];
     $(key).oninput = () => {
       const value = Number($(key).value);
-      if (!(value >= 1)) return;
-      prefs[key] = value;
-      chrome.storage.local.set({ prefs });
-      render();
+      if (value >= 1) savePrefs({ [key]: value });
     };
   }
+  $("score-reset").onclick = () => savePrefs({ since: Date.now() });
   chrome.storage.local.get("prefs").then((saved) => {
     Object.assign(prefs, saved.prefs);
+    if (!saved.prefs?.since) chrome.storage.local.set({ prefs });
     for (const key of ["stake", "bank"]) $(key).value = prefs[key];
     if (visible) render();
   });

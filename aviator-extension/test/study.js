@@ -51,6 +51,22 @@ try {
   await panel.getByLabel("Dinheiro no início (MZN)").fill("300");
   await panel.getByText(/não chegou para a aposta da ronda/).waitFor();
   await shot("study-broke");
+
+  await panel.evaluate(async () => {
+    const { markSent } = await import("./lib/db.js");
+    const { prefs } = await chrome.storage.local.get("prefs");
+    const values = [1.5, 2, 1.2, 44.1, 1.99];
+    await markSent(values.map((m, i) => ({ stream: "a", idx: 1200 + i, at: prefs.since + i, m, live: true })));
+  });
+  await panel.getByRole("tab", { name: "Recolha" }).click();
+  await panel.getByRole("tab", { name: "Palpites" }).click();
+  await panel.getByText("2 certos em 5 palpites de 2.00x. Resultado: −5,00 MZN.").waitFor();
+  assert.equal(await panel.locator("#tip-chance").textContent(), `${Math.round((100 * (wins + 2)) / 1205)}%`);
+  await panel.getByRole("radio", { name: "1.50x" }).click();
+  await panel.getByText("4 certos em 5 palpites de 1.50x. Resultado: +5,00 MZN.").waitFor();
+  await shot("tips");
+  await panel.getByRole("button", { name: "Recomeçar placar" }).click();
+  await panel.getByText("O placar começa na próxima ronda").waitFor();
   assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
   assert.deepEqual(errors, []);
   console.log("ok study view", { result });

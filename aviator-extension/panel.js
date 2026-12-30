@@ -2,14 +2,10 @@ import { el } from "./dom.js";
 import { allRounds } from "./lib/db.js";
 import { QUIET } from "./lib/guard.js";
 import { colourOf } from "./lib/stats.js";
+import { showColours } from "./colours.js";
 import { createStudy } from "./study.js";
 
 const $ = (id) => document.getElementById(id);
-const COLOURS = [
-  ["blue", "Azul (menos de 2x)"],
-  ["purple", "Roxo (2x a 10x)"],
-  ["pink", "Rosa (10x ou mais)"]
-];
 const COVERED = /(^|\.)(888bets\.co\.mz|spribegaming\.com)$/;
 const number = new Intl.NumberFormat("pt-PT");
 const decimals = (value, digits = 2) => value.toFixed(digits);
@@ -85,27 +81,10 @@ function show(data) {
   $("status-title").textContent = title;
   $("status-detail").textContent = detail;
 
-  const total = COLOURS.reduce((sum, [key]) => sum + data.tally[key], 0);
+  const total = data.tally.blue + data.tally.purple + data.tally.pink;
   $("total").textContent = number.format(total);
   $("live").textContent = data.tally.live ? `· ${number.format(data.tally.live)} vistas ao vivo` : "";
-  $("share").replaceChildren(
-    ...COLOURS.filter(([key]) => data.tally[key]).map(([key]) => {
-      const part = el("i", { className: key });
-      part.style.flex = data.tally[key];
-      return part;
-    })
-  );
-  $("colours").replaceChildren(
-    ...COLOURS.map(([key, name]) =>
-      el(
-        "tr",
-        {},
-        el("td", {}, el("span", { className: `key ${key}` }), name),
-        el("td", { text: number.format(data.tally[key]) }),
-        el("td", { text: total ? `${decimals((100 * data.tally[key]) / total, 1).replace(".", ",")}%` : "–" })
-      )
-    )
-  );
+  showColours($("share"), $("colours"), data.tally);
 
   showAllow(data);
   showLast(data.lastRound);
@@ -120,6 +99,7 @@ function show(data) {
 const study = createStudy();
 const tabs = [
   [$("tab-collect"), $("collect")],
+  [$("tab-tips"), $("tips")],
   [$("tab-study"), $("study")]
 ];
 function selectTab(chosen) {
@@ -128,13 +108,14 @@ function selectTab(chosen) {
     tab.tabIndex = tab === chosen ? 0 : -1;
     view.hidden = tab !== chosen;
   }
-  study.show(chosen === $("tab-study"));
+  study.show(chosen !== $("tab-collect"));
 }
 for (const [i, [tab]] of tabs.entries()) {
   tab.onclick = () => selectTab(tab);
   tab.onkeydown = ({ key }) => {
-    if (key !== "ArrowLeft" && key !== "ArrowRight") return;
-    const next = tabs[(i + 1) % tabs.length][0];
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[key];
+    if (!move) return;
+    const next = tabs[(i + move + tabs.length) % tabs.length][0];
     selectTab(next);
     next.focus();
   };
