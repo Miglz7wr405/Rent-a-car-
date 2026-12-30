@@ -7,6 +7,7 @@ const TRAIN_SHARE = 0.7;
 const MIN_TRAIN = 50;
 const MIN_TEST = 30;
 const RISK = 0.05;
+const PROOF = 0.0001; // asked again after every round, pure luck got this far in none of 221 drawn nights
 const LOOK_BACK = 3;
 const ENOUGH_ALIKE = 40;
 const WARM_UP = 300;
@@ -113,10 +114,11 @@ export function luck(wins, n, p) {
 }
 
 // Looks for profit in the first 70% of the rounds and only believes what repeats in the last 30%.
+// `passed` are clues that may still be luck. `proven` are the ones worth acting on.
 export function study(steps) {
   const cut = Math.floor(steps.length * TRAIN_SHARE);
   const tested = CONDITIONS.length * TARGETS.length;
-  if (steps.length < MIN_ROUNDS) return { ready: false, n: steps.length, tested, promising: 0, passed: [] };
+  if (steps.length < MIN_ROUNDS) return { ready: false, n: steps.length, tested, promising: 0, passed: [], proven: [] };
 
   const [found, fresh] = [steps.slice(0, cut), steps.slice(cut)].map((part) =>
     CONDITIONS.flatMap(([name, when]) => {
@@ -128,7 +130,8 @@ export function study(steps) {
   const passed = promising
     .map((idea) => ({ ...idea, average: average(idea.wins, idea.n, idea.target), luck: idea.n ? luck(idea.wins, idea.n, 1 / idea.target) : 1 }))
     .filter((idea) => idea.n >= MIN_TEST && idea.luck < RISK / promising.length);
-  return { ready: true, n: steps.length, tested, promising: promising.length, passed };
+  const proven = passed.filter((idea) => idea.luck < PROOF / promising.length);
+  return { ready: true, n: steps.length, tested, promising: promising.length, passed, proven };
 }
 
 const backFrom = (m, exits) => exits.reduce((sum, exit) => sum + (pays(m, exit) ? exit : 0), 0);

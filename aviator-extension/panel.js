@@ -95,7 +95,7 @@ function show(data) {
   $("guard").checked = data.guard;
   $("delivery").textContent = delivery(data);
   $("deliver").hidden = !data.hasNeon;
-  study.update(total);
+  study.update(total, tone === "good");
 }
 
 const study = createStudy();
@@ -110,6 +110,7 @@ function selectTab(chosen) {
     tab.tabIndex = tab === chosen ? 0 : -1;
     view.hidden = tab !== chosen;
   }
+  localStorage.tab = chosen.id;
   study.show(chosen !== $("tab-collect"));
 }
 for (const [i, [tab]] of tabs.entries()) {
@@ -149,6 +150,7 @@ $("export").onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
 
+selectTab((tabs.find(([tab]) => tab.id === localStorage.tab) ?? tabs[0])[0]);
 refresh();
 setInterval(refresh, 2000);
 // A tip is only useful while betting is still open, and a rain lasts seconds, so both show at once.

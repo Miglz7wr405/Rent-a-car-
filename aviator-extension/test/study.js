@@ -19,6 +19,7 @@ try {
   const errors = [];
   panel.on("pageerror", (error) => errors.push(error.message));
   await panel.setViewportSize({ width: 360, height: 1200 });
+  panel.setDefaultTimeout(8_000);
   await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html`);
   const shot = (name) => process.argv[2] && panel.screenshot({ path: join(process.argv[2], `${name}.png`), fullPage: true });
 
@@ -28,14 +29,13 @@ try {
   await panel.getByText("Ainda é cedo para concluir").waitFor();
   await shot("study-empty");
 
-  const wins = await panel.evaluate(async () => {
-    const { markSent } = await import("./lib/db.js");
-    let seed = 7;
-    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const rounds = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx * 20_000, live: true, m: Math.max(1, Math.floor(97 / (1 - next())) / 100) }));
-    await markSent(rounds);
-    return rounds.filter(({ m }) => m > 2).length;
-  });
+  let seed = 7;
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const fair = () => Math.max(1, Math.floor(97 / (1 - next())) / 100);
+  const add = (rounds) => panel.evaluate(async (rounds) => (await import("./lib/db.js")).markSent(rounds), rounds);
+  const night = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx * 20_000, live: true, m: fair() }));
+  await add(night);
+  const wins = night.filter(({ m }) => m > 2).length;
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Estudo" }).click();
   await panel.getByText("Sem vantagem encontrada").waitFor();
@@ -54,12 +54,8 @@ try {
   await panel.getByText(/o dinheiro acabou na ronda/).waitFor();
   await shot("study-broke");
 
-  await panel.evaluate(async () => {
-    const { markSent } = await import("./lib/db.js");
-    const { prefs } = await chrome.storage.local.get("prefs");
-    const values = [1.5, 2, 1.2, 44.1, 1.99];
-    await markSent(values.map((m, i) => ({ stream: "a", idx: 1200 + i, at: prefs.since + i, m, live: true })));
-  });
+  const { since } = await panel.evaluate(async () => (await chrome.storage.local.get("prefs")).prefs);
+  await add([1.5, 2, 1.2, 44.1, 1.99].map((m, i) => ({ stream: "a", idx: 1200 + i, at: since + i, m, live: true })));
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Palpites" }).click();
   await panel.locator("#tip-exit", { hasText: "Sair em 1.01x" }).waitFor();
@@ -79,7 +75,11 @@ try {
   });
   await panel.getByText("Está a chover agora: 16,00 MZN para 30 jogadores. Vai ao chat do jogo.").waitFor();
   await panel.getByText("Vi 1 nas últimas 24 horas, de 16,00 MZN.").waitFor();
-  assert.match(await panel.locator("#tip-study").textContent(), /^Estudo em tempo real: 216 ideias testadas em 1.205 rondas/);
+  const light = panel.locator("#light-title");
+  assert.equal(await light.textContent(), "À espera do jogo");
+  await panel.evaluate(() => chrome.storage.local.set({ game: { tabId: -1, url: "", openedAt: Date.now() }, lastRoundAt: Date.now() }));
+  await panel.getByText(/^Analisei 216 oportunidades em 1.205 rondas e nenhuma deu lucro provado\.$/).waitFor();
+  assert.equal(await light.textContent(), "Não entres");
   assert.match(await panel.locator("#rules-text").textContent(), /^(\d+ de 16 regras mandam?|Nenhuma das 16 regras manda) entrar na próxima ronda/);
   await shot("tips-max");
   const easy = await panel.locator("#tip-exit").textContent();
@@ -97,6 +97,27 @@ try {
   await panel.getByRole("button", { name: "Recomeçar placar" }).click();
   await panel.getByText("O placar começa na próxima ronda").waitFor();
   assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+
+  // A game with a habit: after 3 blues most flights go past 2x. The light waits for that moment.
+  const past2 = (wanted) => {
+    let m;
+    do m = fair();
+    while (m > 2 !== wanted);
+    return m;
+  };
+  const habit = [];
+  for (let i = 0; i < 1800; i++) habit.push(past2(next() < (i > 2 && habit.slice(-3).every((m) => m < 2) ? 0.85 : 0.44)));
+  const later = (values, from = 0) => values.map((m, i) => ({ stream: "b", idx: from + i, at: Date.UTC(2100, 0, 1) + (from + i) * 20_000, live: true, m }));
+  await add(later([...habit, 5, 1.5, 1.2, 1.9]));
+  await panel.reload();
+  await panel.getByRole("tab", { name: "Palpites", selected: true }).waitFor();
+  await panel.getByText(/^Podes entrar: sair em \d\.\d\dx$/).waitFor();
+  await shot("light-green");
+  await add(later([2.5], 1804));
+  await panel.reload();
+  await panel.getByText("Não entres nesta").waitFor();
+  await panel.getByRole("tab", { name: "Estudo" }).click();
+  await panel.getByText("Há uma oportunidade provada").waitFor();
   assert.deepEqual(errors, []);
   console.log("ok study view", { result });
 } finally {

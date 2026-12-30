@@ -38,7 +38,7 @@ header, section {
   padding: 14px;
 }
 
-header { display: flex; gap: 12px; align-items: flex-start; }
+header, #light { display: flex; gap: 12px; align-items: flex-start; }
 h1 { font-size: 17px; line-height: 1.25; }
 h2 { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
 h2 span, p, small, .caption { color: var(--soft); }
@@ -157,6 +157,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .calls li { background: #1b1e25; border-radius: 4px; padding: 3px 7px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .calls .miss { color: var(--soft); }
 #tip-label { margin: 0 0 6px; }
+#light[data-tone="good"] { border-color: var(--good); }
+#light .lamp { width: 20px; height: 20px; margin-top: 0; }
+#light h2 { margin-bottom: 8px; }
+#light-title { font-size: 28px; }
+#light-text { margin-top: 8px; }
 #tip-exit, #robot-call { font-size: 34px; }
 #robot-text { margin-top: 6px; }
 #tip-last { list-style: none; padding: 0; display: flex; gap: 5px; }

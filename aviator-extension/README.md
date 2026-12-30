@@ -4,8 +4,9 @@ Extensão de Chrome que guarda e estuda cada ronda do Aviator que aparece no ecr
 
 - `config.json` (fora do Git) tem a chave do Neon, que só permite inserir: `{ "neon": "postgresql://…" }`. Sem ele, tudo fica só no PC.
 - As ideias testadas e as regras de outros jogadores estão em `lib/ideas.js`.
-- No separador "Palpites", o robô (`lib/robot.js`) diz até onde vai o próximo voo: 1x, 2x, 3x, 4x, 5x ou 10x. A tabela dele mostra quantas vezes acertou e quantas acertava à sorte nos mesmos voos.
-- O mesmo separador mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
+- A luz no topo do separador "Palpites" (`light.js`) diz se a próxima ronda é uma oportunidade. Fica verde só quando uma ideia provou lucro nos últimos 30% das rondas (p < 0,0001, a dividir pelas ideias que pareciam boas) e se verifica nesse momento. Perguntada depois de cada ronda, não ficou verde em nenhuma de 221 noites sorteadas, nem nas 765 rondas que julgou na noite 1. Num jogo viciado de propósito depois de 3 azuis, fica verde nesse momento.
+- No mesmo separador, o robô (`lib/robot.js`) diz até onde vai o próximo voo: 1x, 2x, 3x, 4x, 5x ou 10x. A tabela dele mostra quantas vezes acertou e quantas acertava à sorte nos mesmos voos.
+- O separador também mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
 - O separador "Estudo" procura padrões nos primeiros 70% das rondas e só acredita nos que continuam a dar lucro nos últimos 30%.
 - Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
 

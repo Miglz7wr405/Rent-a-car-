@@ -2,7 +2,7 @@ import { showColours } from "./colours.js";
 import { el } from "./dom.js";
 import { at, money, percent, signed, whole } from "./format.js";
 import { allRounds } from "./lib/db.js";
-import { holds, STRATEGIES } from "./lib/ideas.js";
+import { STRATEGIES } from "./lib/ideas.js";
 import { proveRobot } from "./lib/robot.js";
 import {
   challenge,
@@ -23,6 +23,7 @@ import {
   simulate,
   study
 } from "./lib/stats.js";
+import { showLight } from "./light.js";
 import { showRobot } from "./robot.js";
 
 const $ = (id) => document.getElementById(id);
@@ -32,11 +33,11 @@ const WANTED = [1, 0.9, 0.8, 0.65, 0.5]; // 1 asks for the surest exit there is
 const RULES = STRATEGIES.filter(({ net }) => net);
 const STRONG = 0.001; // about twenty moments are compared, so an ordinary 5% would raise false hopes
 
-function showVerdict({ ready, n, tested, promising, passed }) {
+function showVerdict({ ready, n, tested, promising, passed, proven }) {
   $("verdict").dataset.tone = ready ? (passed.length ? "maybe" : "none") : "early";
   $("verdict-list").replaceChildren(
     ...passed.map((idea) =>
-      el("li", { text: `Sair em ${at(idea.target)} ${idea.name}: acertou ${idea.wins} de ${idea.n} nas rondas novas.` })
+      el("li", { text: `Sair em ${at(idea.target)} ${idea.name}: acertou ${idea.wins} de ${idea.n} nas rondas novas.${proven.includes(idea) ? " Lucro provado." : ""}` })
     )
   );
   if (!ready) {
@@ -46,6 +47,9 @@ function showVerdict({ ready, n, tested, promising, passed }) {
     $("verdict-title").textContent = "Sem vantagem encontrada";
     $("verdict-detail").textContent =
       `Testei ${tested} ideias em ${whole.format(n)} rondas. ${promising} pareciam dar lucro no início, mas nenhuma o provou nas rondas seguintes. Por agora, parece sorte.`;
+  } else if (proven.length) {
+    $("verdict-title").textContent = "Há uma oportunidade provada";
+    $("verdict-detail").textContent = "Nos Palpites, a luz fica verde quando ela aparece. Pede ao Claude para confirmar antes de subires as apostas.";
   } else {
     $("verdict-title").textContent = "Há uma pista, ainda sem prova";
     $("verdict-detail").textContent = "Pode ser sorte. Só vale dinheiro se se repetir noutra noite. Pede ao Claude para confirmar.";
@@ -136,7 +140,7 @@ function showRules(steps, context, stake) {
   );
 }
 
-function showTip({ steps, verdict, prefs, choose }) {
+function showTip({ steps, prefs, choose }) {
   const { stake, chance: wanted, since, from, goal } = prefs;
   $("tip-choice").replaceChildren(
     ...WANTED.map((share) => {
@@ -168,15 +172,6 @@ function showTip({ steps, verdict, prefs, choose }) {
     : [];
   $("tip-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
 
-  const clue = verdict.passed.find(({ name }) => holds(name, context));
-  $("tip-clue").hidden = !clue;
-  if (clue) {
-    $("tip-clue").textContent = `Pista ativa agora: ${at(clue.target)} ${clue.name}, ${clue.wins} de ${clue.n} nas rondas novas. Ainda sem prova.`;
-  }
-
-  $("tip-study").textContent = verdict.ready
-    ? `Estudo em tempo real: ${verdict.tested} ideias testadas em ${whole.format(verdict.n)} rondas, ${verdict.passed.length ? `${verdict.passed.length} com pista` : "nenhuma com lucro provado"}.`
-    : `Estudo em tempo real: ${whole.format(verdict.n)} de ${MIN_ROUNDS} rondas para começar.`;
   showRules(steps, context, stake);
 
   const after = familiar(steps, context?.last);
@@ -223,10 +218,11 @@ function showTip({ steps, verdict, prefs, choose }) {
 export function createStudy() {
   let steps = [];
   let verdict = study(steps);
-  let proven = proveRobot(steps);
+  let called = proveRobot(steps);
   let counted = -1;
   let readAt = 0;
   let visible = false;
+  let playing = false;
   let picked = STRATEGIES.findIndex(({ name }) => name === "Sempre 2x");
   let latest = 0;
   const prefs = { stake: 5, bank: 500, chance: 1, since: Date.now(), from: 20, goal: 400 };
@@ -237,9 +233,11 @@ export function createStudy() {
   };
 
   function render() {
-    showRobot({ ...proven, context: nextContext(steps), stake: prefs.stake });
+    const context = nextContext(steps);
+    showLight(verdict, context, playing);
+    showRobot({ ...called, context, stake: prefs.stake });
     const focused = document.activeElement?.closest("#tip-choice");
-    showTip({ steps, verdict, prefs, choose: (chance) => savePrefs({ chance }) });
+    showTip({ steps, prefs, choose: (chance) => savePrefs({ chance }) });
     if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
     showChances(chances(steps), prefs.stake);
     const results = STRATEGIES.map((strategy) => simulate(steps, strategy, prefs));
@@ -276,7 +274,7 @@ export function createStudy() {
     counted = latest;
     steps = inOrder(await allRounds());
     verdict = study(steps);
-    proven = proveRobot(steps);
+    called = proveRobot(steps);
     showVerdict(verdict);
     render();
   }
@@ -301,9 +299,14 @@ export function createStudy() {
       visible = on;
       if (on) read();
     },
-    update(total) {
+    update(total, live) {
+      const turned = live !== playing;
       latest = total;
-      if (visible && total !== counted && Date.now() - readAt > EVERY) read();
+      playing = live;
+      if (!visible) return;
+      // The light must never speak of old rounds, so a game that just came back is read at once.
+      if (total !== counted && (turned || Date.now() - readAt > EVERY)) read();
+      else if (turned) showLight(verdict, nextContext(steps), playing);
     }
   };
 }

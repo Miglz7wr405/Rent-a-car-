@@ -119,9 +119,11 @@ try {
 
   await panel.getByRole("button", { name: "Enviar agora" }).click();
   await panel.getByText(/^Tudo enviado/).waitFor({ timeout: 40_000 });
-  await panel.getByText("A recolher").waitFor();
+  await panel.getByRole("heading", { name: "A recolher" }).waitFor();
   if (shots) await panel.screenshot({ path: join(shots, "collecting.png"), fullPage: true });
   await panel.getByRole("tab", { name: "Palpites" }).click();
+  await panel.getByText("Ainda não entres").waitFor();
+  await panel.getByText(/^Estou a recolher e a analisar: 1\d\d de 500 rondas\.$/).waitFor();
   await panel.getByText(/^Vi 2 nas últimas 24 horas, de 8,00 a 16,00 MZN\. Metade esgotou em [1-4] s ou menos\.$/).waitFor();
   await panel.getByRole("tab", { name: "Recolha" }).click();
 
@@ -136,7 +138,7 @@ try {
     await chrome.alarms.create("watch", { when: Date.now() + 100, periodInMinutes: 1 });
   });
   await reloaded;
-  await panel.getByText("A recolher").waitFor({ timeout: 20_000 });
+  await panel.getByRole("heading", { name: "A recolher" }).waitFor({ timeout: 20_000 });
 
   await page.close();
   await panel.getByText("À espera do Aviator").waitFor({ timeout: 10_000 });
