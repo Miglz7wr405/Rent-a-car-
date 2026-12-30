@@ -1,28 +1,11 @@
 // Opens the study view with a pretend night of rounds: node test/study.js [folder for screenshots]
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { createDraw, launchCopy, play } from "./launch.js";
 
-const { chromium } = createRequire(import.meta.url)("playwright");
-// A copy without the Neon key: nothing from here may reach the real rounds.
-const root = mkdtempSync(join(tmpdir(), "aviator-copy-"));
-cpSync(resolve(import.meta.dirname, ".."), root, { recursive: true, filter: (path) => !/config\.json$|\/test(\/|$)/.test(path) });
-const profile = mkdtempSync(join(tmpdir(), "aviator-"));
-const context = await chromium.launchPersistentContext(profile, {
-  channel: "chromium",
-  headless: true,
-  args: [`--disable-extensions-except=${root}`, `--load-extension=${root}`]
-});
+const { openPanel, errors, close } = await launchCopy();
 try {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  const panel = await context.newPage();
-  const errors = [];
-  panel.on("pageerror", (error) => errors.push(error.message));
-  await panel.setViewportSize({ width: 360, height: 1200 });
-  panel.setDefaultTimeout(8_000);
-  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html`);
+  const panel = await openPanel();
   const shot = (name) => process.argv[2] && panel.screenshot({ path: join(process.argv[2], `${name}.png`), fullPage: true });
 
   await panel.getByRole("tab", { name: "Palpites" }).click();
@@ -31,9 +14,7 @@ try {
   await panel.getByText("Ainda é cedo para concluir").waitFor();
   await shot("study-empty");
 
-  let seed = 7;
-  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  const fair = () => Math.max(1, Math.floor(97 / (1 - next())) / 100);
+  const { next, fair } = createDraw();
   const add = (rounds) => panel.evaluate(async (rounds) => (await import("./lib/db.js")).markSent(rounds), rounds);
   const night = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx * 20_000, live: true, m: fair() }));
   await add(night);
@@ -95,14 +76,11 @@ try {
   await panel.getByText("O placar começa na próxima ronda").waitFor();
   assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
 
-  // From here on the panel speaks for the game page: first the rounds on its screen, then each new one.
-  const play = (values, round = null) =>
-    panel.evaluate((message) => chrome.runtime.sendMessage(message), { type: "history", values: values.toReversed(), at: Date.now(), round });
   const alerts = () => panel.evaluate(async () => [Object.keys(await chrome.notifications.getAll()), await chrome.action.getBadgeText({})]);
   await panel.reload();
   await panel.getByRole("tab", { name: "Palpites", selected: true }).waitFor();
   await panel.getByText("À espera do jogo").waitFor();
-  await play([1.5, 3, 1.2, 1.9, 5]);
+  await play(panel, [1.5, 3, 1.2, 1.9, 5]);
   await panel.getByText("Não entres", { exact: true }).waitFor();
   await panel.getByText(/^Analisei 216 oportunidades em 1.210 rondas e nenhuma deu lucro provado\.$/).waitFor();
   assert.deepEqual(await alerts(), [[], "5"]);
@@ -118,11 +96,11 @@ try {
   const habit = [];
   for (let i = 0; i < 1800; i++) habit.push(past2(next() < (i > 2 && habit.slice(-3).every((m) => m < 2) ? 0.85 : 0.44)));
   habit.push(5, 1.5, 1.2, 1.9);
-  await play(habit);
+  await play(panel, habit);
   await panel.getByText(/^Podes entrar: sair em \d\.\d\dx$/).waitFor();
   assert.deepEqual(await alerts(), [["light"], "SIM"]);
   await shot("light-green");
-  await play([...habit, 2.5], { at: Date.now() });
+  await play(panel, [...habit, 2.5], { at: Date.now() });
   await panel.getByText("Não entres nesta").waitFor();
   assert.deepEqual(await alerts(), [[], "1810"]);
   await panel.getByRole("tab", { name: "Estudo" }).click();
@@ -130,6 +108,5 @@ try {
   assert.deepEqual(errors, []);
   console.log("ok study view", { result });
 } finally {
-  await context.close();
-  for (const folder of [profile, root]) rmSync(folder, { recursive: true, force: true });
+  await close();
 }

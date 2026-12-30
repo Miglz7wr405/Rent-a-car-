@@ -58,6 +58,20 @@ async function judgeNext(state, added) {
   else if (title !== said) await chrome.notifications.create("light", { type: "basic", iconUrl: "icons/128.png", title, message: text, priority: 2 });
 }
 
+// A new copy of the extension has nothing saved, so the rounds of the copies before it come inside the package.
+async function bringEarlier(state) {
+  if ((await allRounds()).length) return;
+  const earlier = await packaged("earlier.json");
+  if (!earlier) return;
+  await markSent(earlier.rounds);
+  for (const { m, live } of earlier.rounds) {
+    state.tally[colourOf(m)]++;
+    if (live) state.tally.live++;
+  }
+  state.streams = earlier.streams;
+  log(state, "earlier", `${earlier.rounds.length} rondas`);
+}
+
 function log(state, kind, detail = null) {
   state.events = [...state.events, { uid: crypto.randomUUID(), at: Date.now(), kind, detail }].slice(-300);
 }
@@ -168,12 +182,14 @@ async function watch(state) {
   else await chrome.tabs.update(tab.id, { url: state.game.url });
 }
 
+const packaged = (file) =>
+  fetch(chrome.runtime.getURL(file))
+    .then((response) => response.json())
+    .catch(() => null);
+
 let connection;
 async function readConnection() {
-  connection ??= await fetch(chrome.runtime.getURL("config.json"))
-    .then((response) => response.json())
-    .then((config) => config.neon)
-    .catch(() => null);
+  connection ??= (await packaged("config.json"))?.neon ?? null;
   return connection;
 }
 
@@ -275,6 +291,8 @@ chrome.tabs.onRemoved.addListener((tabId) =>
     await deliver(state, { force: true });
   })
 );
+
+chrome.runtime.onInstalled.addListener(() => withState(bringEarlier));
 
 // Tab numbers change when Chrome restarts, so the old one must not be trusted.
 chrome.runtime.onStartup.addListener(() => withState((state) => state.game && gameClosed(state)));

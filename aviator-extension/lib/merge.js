@@ -20,6 +20,14 @@ export function newRounds(tail, seen) {
   return null;
 }
 
+// The stream that a run of rounds leaves behind, ready to go on from its last one.
+export const streamOf = (rounds) => ({
+  id: rounds[0].stream,
+  at: rounds.at(-1).at,
+  next: rounds.at(-1).idx + 1,
+  tail: rounds.slice(-TAIL).map(({ m }) => m)
+});
+
 // Each game room has its own rounds, and a page reload can land in another room,
 // so rounds are kept in separate streams and never joined by guesswork.
 export function mergeSnapshot(streams, newestFirst, { at, newId }) {

@@ -3,13 +3,16 @@
 Extensão de Chrome que guarda e estuda cada ronda do Aviator que aparece no ecrã. Não clica, não aposta e não lê a conta.
 
 - `config.json` (fora do Git) tem a chave do Neon, que só permite inserir: `{ "neon": "postgresql://…" }`. Sem ele, tudo fica só no PC.
+- `earlier.json` (também só no pacote) leva as rondas já enviadas, para uma cópia nova não começar do zero: `NEON_READER=postgresql://reader:… node tools/earlier.js <pasta do pacote>`. Só entra numa cópia vazia.
+- A `key` do manifesto fixa a identidade da extensão: uma versão nova guarda as rondas mesmo carregada de outra pasta. Não a mudes.
 - As ideias testadas e as regras de outros jogadores estão em `lib/ideas.js`.
 - A luz no topo do painel (`lib/light.js`) diz se a próxima ronda é uma oportunidade. É julgada sozinha depois de cada ronda, mesmo com o painel fechado: quando fica verde, o ícone mostra "SIM" e salta uma notificação. Fica verde só quando uma ideia provou lucro nos últimos 30% das rondas (p < 0,0001, a dividir pelas ideias que pareciam boas) e se verifica nesse momento. Perguntada depois de cada ronda, não ficou verde em nenhuma de 221 noites sorteadas, nem nas 765 rondas que julgou na noite 1. Num jogo viciado de propósito depois de 3 azuis, fica verde nesse momento.
 - No separador "Palpites", o robô (`lib/robot.js`) diz até onde vai o próximo voo: 1x, 2x, 3x, 4x, 5x ou 10x. A tabela dele mostra quantas vezes acertou e quantas acertava à sorte nos mesmos voos.
 - O separador também mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
 - O separador "Estudo" procura padrões nos primeiros 70% das rondas e só acredita nos que continuam a dar lucro nos últimos 30%.
 - Análise de tudo o que chegou ao Neon: `NEON_READER=postgresql://reader:… node tools/analyse.js [desde]`. Já traz a regra fixada para a noite 2.
-- Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
+- A luz só julga a partir de 500 rondas. Com menos, a sorte engana: na noite 1, depois de 100 rondas, 96 das 216 ideias pareciam dar lucro. Só 9 continuaram a ganhar nas seguintes, e jogar as 96 perdia 7 MZN em cada 100.
+- Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js`, `node test/earlier.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
 
 ## Como o jogo decide
 

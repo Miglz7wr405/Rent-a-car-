@@ -3,24 +3,12 @@
 import { at, money, percent, signed, whole } from "../format.js";
 import { STRATEGIES } from "../lib/ideas.js";
 import { judge } from "../lib/light.js";
-import { endpointFor } from "../lib/neon.js";
 import { proveRobot, robotProfit, robotScore } from "../lib/robot.js";
 import { inOrder, nextContext, pays, record, study } from "../lib/stats.js";
+import { everyRound, query } from "./neon.js";
 
 const END_OF_NIGHT_1 = "2026-12-30T08:00+02:00";
 const STAKE = 5;
-
-const connection = process.env.NEON_READER;
-async function query(sql) {
-  const response = await fetch(endpointFor(connection), {
-    method: "POST",
-    headers: { "Neon-Connection-String": connection },
-    body: JSON.stringify({ query: sql, params: [] })
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.message);
-  return body.rows;
-}
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const clock = (ms) => new Date(ms).toLocaleString("pt-PT", { timeZone: "Africa/Maputo", dateStyle: "short", timeStyle: "short" });
@@ -92,9 +80,7 @@ function clue(rounds) {
 }
 
 const since = Date.parse(process.argv[2] ?? END_OF_NIGHT_1);
-const ms = (column) => `(extract(epoch from ${column}) * 1000)::float8`;
-const rounds = await query(`select client_id, stream, idx, multiplier::float8 as m, ${ms("seen_at")} as at, live, ${ms("betting_at")} as betting,
-  ${ms("first_cashout_at")} as first, bets, open_bets as open, paid::float8 as paid, coalesce(jsonb_array_length(top_bets), 0) > 0 as top from study_rounds`);
+const rounds = await everyRound();
 const events = await query(`select kind, count(*)::int as times, max(detail) filter (where kind = 'game-open') as version from events
   where client_id not in (select client_id from test_clients) and at >= to_timestamp(${since / 1000}) group by kind order by kind`);
 

@@ -5,6 +5,7 @@ import "../lib/record.js";
 import { isQuiet, nextReloadAt } from "../lib/guard.js";
 import { mergeSnapshot, newRounds } from "../lib/merge.js";
 import { endpointFor } from "../lib/neon.js";
+import { withoutRepeats } from "../tools/neon.js";
 
 const { parseMultiplier, parseNumber } = globalThis.AviatorRead;
 const { createRainWatcher, createRecorder, summarize } = globalThis.AviatorRecord;
@@ -55,6 +56,16 @@ test("another room gets its own stream, and coming back continues the first", ()
   assert.equal(back.streamId, a.streamId);
   assert.equal(back.firstIndex, 60);
   assert.deepEqual(back.added, [44]);
+});
+
+test("a round seen by two copies of the extension is counted once", () => {
+  const truth = Array.from({ length: 300 }, () => Math.max(1, Math.floor(97 / (1 - Math.random())) / 100));
+  const seen = (stream, from, to) => truth.slice(from, to).map((m, idx) => ({ stream, idx, m, at: (from + idx) * 20_000 }));
+  const values = (rounds) => rounds.map(({ m }) => m);
+  assert.deepEqual(values(withoutRepeats([...seen("b", 80, 200), ...seen("a", 0, 100)])), truth.slice(0, 200), "a new copy reads the rounds still on the screen");
+  assert.deepEqual(values(withoutRepeats([...seen("a", 0, 300), ...seen("b", 25, 290)])), truth, "both left on");
+  const apart = [...seen("a", 0, 100), ...seen("b", 150, 300)];
+  assert.deepEqual(withoutRepeats(apart), apart, "rounds missed in between change nothing");
 });
 
 test("times each rain of free bets and reports it once when it starts and once when it ends", () => {
