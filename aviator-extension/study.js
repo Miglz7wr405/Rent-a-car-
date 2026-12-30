@@ -23,11 +23,9 @@ import {
   simulate,
   study
 } from "./lib/stats.js";
-import { showLight } from "./light.js";
 import { showRobot } from "./robot.js";
 
 const $ = (id) => document.getElementById(id);
-const EVERY = 5_000;
 const MONEY = ["stake", "bank", "from", "goal"];
 const WANTED = [1, 0.9, 0.8, 0.65, 0.5]; // 1 asks for the surest exit there is
 const RULES = STRATEGIES.filter(({ net }) => net);
@@ -49,7 +47,7 @@ function showVerdict({ ready, n, tested, promising, passed, proven }) {
       `Testei ${tested} ideias em ${whole.format(n)} rondas. ${promising} pareciam dar lucro no início, mas nenhuma o provou nas rondas seguintes. Por agora, parece sorte.`;
   } else if (proven.length) {
     $("verdict-title").textContent = "Há uma oportunidade provada";
-    $("verdict-detail").textContent = "Nos Palpites, a luz fica verde quando ela aparece. Pede ao Claude para confirmar antes de subires as apostas.";
+    $("verdict-detail").textContent = "A luz de cima fica verde quando ela aparece. Pede ao Claude para confirmar antes de subires as apostas.";
   } else {
     $("verdict-title").textContent = "Há uma pista, ainda sem prova";
     $("verdict-detail").textContent = "Pode ser sorte. Só vale dinheiro se se repetir noutra noite. Pede ao Claude para confirmar.";
@@ -220,9 +218,7 @@ export function createStudy() {
   let verdict = study(steps);
   let called = proveRobot(steps);
   let counted = -1;
-  let readAt = 0;
   let visible = false;
-  let playing = false;
   let picked = STRATEGIES.findIndex(({ name }) => name === "Sempre 2x");
   let latest = 0;
   const prefs = { stake: 5, bank: 500, chance: 1, since: Date.now(), from: 20, goal: 400 };
@@ -234,7 +230,6 @@ export function createStudy() {
 
   function render() {
     const context = nextContext(steps);
-    showLight(verdict, context, playing);
     showRobot({ ...called, context, stake: prefs.stake });
     const focused = document.activeElement?.closest("#tip-choice");
     showTip({ steps, prefs, choose: (chance) => savePrefs({ chance }) });
@@ -270,7 +265,6 @@ export function createStudy() {
   }
 
   async function read() {
-    readAt = Date.now();
     counted = latest;
     steps = inOrder(await allRounds());
     verdict = study(steps);
@@ -299,14 +293,9 @@ export function createStudy() {
       visible = on;
       if (on) read();
     },
-    update(total, live) {
-      const turned = live !== playing;
+    update(total) {
       latest = total;
-      playing = live;
-      if (!visible) return;
-      // The light must never speak of old rounds, so a game that just came back is read at once.
-      if (total !== counted && (turned || Date.now() - readAt > EVERY)) read();
-      else if (turned) showLight(verdict, nextContext(steps), playing);
+      if (visible && total !== counted) read();
     }
   };
 }

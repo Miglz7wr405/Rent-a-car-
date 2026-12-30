@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holds, STRATEGIES } from "../lib/ideas.js";
-import { judge } from "../light.js";
+import { judge } from "../lib/light.js";
 import { proveRobot, robotProfit, robotScore } from "../lib/robot.js";
 import { challenge, chances, coloursAfter, createTipster, familiar, hourOf, inOrder, luck, nextContext, profit, proveTips, record, sameColours, simulate, study } from "../lib/stats.js";
 
@@ -60,20 +60,19 @@ test("the light is green only while a proven opportunity is there", () => {
     values.push(past2(next() < (streak ? 0.85 : 0.44))); // the house still keeps its 3% over all the rounds
   }
   const rigged = study(inOrder(asRounds(values)));
-  const light = (verdict, last, playing = true) => judge(verdict, nextContext(inOrder(asRounds(last))), playing);
-  const [tone, title, text] = light(rigged, [5, 1.5, 1.2, 1.9]);
-  assert.equal(tone, "good");
-  assert.match(title, /^Podes entrar: sair em \d+\.\d\dx$/);
-  assert.match(text, /^Motivo: depois de 3 azuis/);
-  assert.deepEqual(light(rigged, [1.5, 1.2, 1.9, 5]).slice(0, 2), ["bad", "Não entres nesta"]);
-  assert.deepEqual(light(rigged, [5, 1.5, 1.2, 1.9], false).slice(0, 2), ["idle", "À espera do jogo"]);
-
+  const light = (verdict, last) => judge(verdict, nextContext(inOrder(asRounds(last))));
   const blues = [1.5, 1.2, 1.9];
-  const honest = study(inOrder(asRounds(Array.from({ length: 1200 }, () => fair(next)))));
-  assert.deepEqual(light(honest, blues).slice(0, 2), ["bad", "Não entres"]);
-  assert.match(light(honest, blues)[2], /^Analisei 216 oportunidades em 1.200 rondas e nenhuma deu lucro provado\.$/);
-  assert.match(light({ ...rigged, proven: [] }, blues)[2], /Há uma pista, sair em .*, mas ainda pode ser sorte\.$/);
-  assert.deepEqual(light(study([]), blues).slice(0, 2), ["idle", "Ainda não entres"]);
+  const green = light(rigged, [5, ...blues]);
+  assert.equal(green.tone, "good");
+  assert.match(green.title, /^Podes entrar: sair em \d+\.\d\dx$/);
+  assert.match(green.text, /^Motivo: depois de 3 azuis/);
+  assert.equal(light(rigged, [...blues, 5]).title, "Não entres nesta");
+
+  const honest = light(study(inOrder(asRounds(Array.from({ length: 1200 }, () => fair(next))))), blues);
+  assert.deepEqual([honest.tone, honest.title], ["bad", "Não entres"]);
+  assert.match(honest.text, /^Analisei 216 oportunidades em 1.200 rondas e nenhuma deu lucro provado\.$/);
+  assert.match(light({ ...rigged, proven: [] }, blues).text, /Há uma pista, sair em .*, mas ainda pode ser sorte\.$/);
+  assert.equal(light(study([]), blues).title, "Ainda não entres");
 });
 
 test("says it is too early with few rounds", () => {

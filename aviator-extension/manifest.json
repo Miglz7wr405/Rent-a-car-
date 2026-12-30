@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Aviator · Recolha e estudo",
   "description": "Guarda e estuda todas as rondas do Aviator, sem clicar em nada.",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "unlimitedStorage", "alarms", "power", "notifications", "scripting", "sidePanel"],
   "host_permissions": [

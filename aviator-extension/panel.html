@@ -7,6 +7,8 @@
     <link rel="stylesheet" href="panel.css" />
   </head>
   <body>
+    <p class="credit">Criado por Miglz7wr</p>
+
     <header id="status" data-tone="idle">
       <span class="lamp" aria-hidden="true"></span>
       <div>
@@ -14,6 +16,15 @@
         <p id="status-detail"></p>
       </div>
     </header>
+
+    <section id="light" data-tone="idle">
+      <span class="lamp" aria-hidden="true"></span>
+      <div>
+        <h2>Entrar na próxima ronda?</h2>
+        <p class="figure" id="light-title" role="status"></p>
+        <p id="light-text"></p>
+      </div>
+    </section>
 
     <nav role="tablist" aria-label="Vistas">
       <button type="button" role="tab" id="tab-collect" aria-controls="collect" aria-selected="true">Recolha</button>
@@ -67,15 +78,6 @@
     </main>
 
     <main id="tips" role="tabpanel" aria-labelledby="tab-tips" hidden>
-      <section id="light" data-tone="idle">
-        <span class="lamp" aria-hidden="true"></span>
-        <div>
-          <h2>Entrar na próxima ronda?</h2>
-          <p class="figure" id="light-title" role="status"></p>
-          <p id="light-text"></p>
-        </div>
-      </section>
-
       <section>
         <h2>O robô diz: próximo voo</h2>
         <p class="figure" id="robot-call"></p>

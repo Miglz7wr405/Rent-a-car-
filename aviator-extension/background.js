@@ -1,8 +1,9 @@
-import { countPending, markSent, pendingRounds, saveRounds } from "./lib/db.js";
+import { allRounds, countPending, markSent, pendingRounds, saveRounds } from "./lib/db.js";
 import { isQuiet, nextReloadAt } from "./lib/guard.js";
+import { judge } from "./lib/light.js";
 import { mergeSnapshot } from "./lib/merge.js";
 import { sendEvents, sendRounds } from "./lib/neon.js";
-import { colourOf } from "./lib/stats.js";
+import { colourOf, inOrder, nextContext, study } from "./lib/stats.js";
 
 const SEND_EVERY = 10 * 60_000;
 const SEND_AT_ONCE = 60;
@@ -24,7 +25,8 @@ const EMPTY = {
   sent: { at: null, error: null },
   events: [],
   rains: [],
-  frames: []
+  frames: [],
+  light: null
 };
 
 // One job at a time: Chrome can stop this worker whenever it is idle, so every job reads the state, changes it and saves it.
@@ -37,8 +39,23 @@ function withState(job) {
     await chrome.storage.local.set(state);
     return result;
   });
-  queue = run.catch(() => {});
+  queue = run.catch(() => (known = null));
   return run;
+}
+
+// What the study needs of every round so far. Read from disk only when Chrome starts this worker or a job fails.
+let known = null;
+const forStudy = ({ stream, idx, m, at, live, bets, open, paid }) => ({ stream, idx, m, at, live, bets, open, paid });
+
+async function judgeNext(state, added) {
+  const said = state.light?.title;
+  state.light = null;
+  known = known ? [...known, ...added.map(forStudy)] : (await allRounds()).map(forStudy);
+  const steps = inOrder(known);
+  state.light = judge(study(steps), nextContext(steps));
+  const { tone, title, text } = state.light;
+  if (tone !== "good") await chrome.notifications.clear("light");
+  else if (title !== said) await chrome.notifications.create("light", { type: "basic", iconUrl: "icons/128.png", title, message: text, priority: 2 });
 }
 
 function log(state, kind, detail = null) {
@@ -46,11 +63,13 @@ function log(state, kind, detail = null) {
 }
 
 function showBadge(state) {
-  const { game, tally } = state;
+  const { game, tally, light } = state;
   const stopped = !game || isQuiet(state, Date.now());
+  const enter = !stopped && light?.tone === "good";
   const total = tally.blue + tally.purple + tally.pink;
-  chrome.action.setBadgeText({ text: stopped ? (total ? "!" : "") : total > 9999 ? `${Math.floor(total / 1000)}k` : String(total) });
-  chrome.action.setBadgeBackgroundColor({ color: stopped ? "#d03b3b" : "#20242c" });
+  const count = total > 9999 ? `${Math.floor(total / 1000)}k` : String(total);
+  chrome.action.setBadgeText({ text: stopped ? (total ? "!" : "") : enter ? "SIM" : count });
+  chrome.action.setBadgeBackgroundColor({ color: stopped ? "#d03b3b" : enter ? "#1c7c49" : "#20242c" });
   chrome.action.setBadgeTextColor({ color: "#ffffff" });
 }
 
@@ -84,6 +103,8 @@ async function onHistory(state, { values, at, round }, tab) {
     state.lastRound = rounds.at(-1);
     state.disconnectedAt = null;
   }
+  // Collecting matters more: if the analysis fails, the rounds are kept all the same.
+  if (rounds.length || !state.light) await judgeNext(state, rounds).catch((error) => log(state, "judge-failed", String(error)));
   if (live) {
     state.tally.live++;
     state.reloads = { count: 0, at: null };
@@ -93,7 +114,7 @@ async function onHistory(state, { values, at, round }, tab) {
   state.streams = merged.streams;
   state.frames = [];
   if (!state.game || (state.game.tabId !== tab.id && isQuiet(state, Date.now()))) {
-    log(state, "game-open");
+    log(state, "game-open", `versão ${chrome.runtime.getManifest().version}`);
     state.game = { tabId: tab.id, url: tab.url, openedAt: Date.now() };
     chrome.tabs.update(tab.id, { autoDiscardable: false });
   }
@@ -110,6 +131,8 @@ function gameClosed(state) {
   log(state, "game-closed");
   state.game = null;
   state.disconnectedAt = null;
+  state.light = null;
+  chrome.notifications.clear("light");
   keepAwake(state);
   showBadge(state);
 }
@@ -175,9 +198,10 @@ async function deliver(state, { force = false } = {}) {
 }
 
 async function summary(state) {
-  const { tally, game, guard, lastRoundAt, lastRound, disconnectedAt, reloads, sent, frames, streams, rains } = state;
+  const { tally, game, guard, lastRoundAt, lastRound, disconnectedAt, reloads, sent, frames, streams, rains, light } = state;
   return {
     tally,
+    light,
     guard,
     lastRoundAt,
     lastRound: lastRound && { ...lastRound, timeline: undefined, topBets: undefined },

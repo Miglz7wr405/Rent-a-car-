@@ -12,6 +12,12 @@ const number = new Intl.NumberFormat("pt-PT");
 const decimals = (value, digits = 2) => value.toFixed(digits);
 const clock = (ms) => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 
+const WAITING = {
+  tone: "idle",
+  title: "À espera do jogo",
+  text: "Assim que ele abrir, recolho e analiso tudo sozinho e digo aqui, ronda a ronda, se deves entrar."
+};
+
 const ask = async (message) => {
   const reply = await chrome.runtime.sendMessage(message);
   if (!reply?.ok) throw new Error(reply?.error ?? "Sem resposta da extensão.");
@@ -76,11 +82,18 @@ function showLast(round) {
   $("last-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
 }
 
+function showLight({ tone, title, text }) {
+  $("light").dataset.tone = tone;
+  if ($("light-title").textContent !== title) $("light-title").textContent = title; // said aloud only when it changes
+  $("light-text").textContent = text;
+}
+
 function show(data) {
   const [tone, title, detail] = status(data);
   $("status").dataset.tone = tone;
   $("status-title").textContent = title;
   $("status-detail").textContent = detail;
+  showLight((tone === "good" && data.light) || WAITING);
 
   const total = data.tally.blue + data.tally.purple + data.tally.pink;
   $("total").textContent = number.format(total);
@@ -95,7 +108,7 @@ function show(data) {
   $("guard").checked = data.guard;
   $("delivery").textContent = delivery(data);
   $("deliver").hidden = !data.hasNeon;
-  study.update(total, tone === "good");
+  study.update(total);
 }
 
 const study = createStudy();

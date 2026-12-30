@@ -1,12 +1,14 @@
 // Opens the study view with a pretend night of rounds: node test/study.js [folder for screenshots]
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const root = resolve(import.meta.dirname, "..");
+// A copy without the Neon key: nothing from here may reach the real rounds.
+const root = mkdtempSync(join(tmpdir(), "aviator-copy-"));
+cpSync(resolve(import.meta.dirname, ".."), root, { recursive: true, filter: (path) => !/config\.json$|\/test(\/|$)/.test(path) });
 const profile = mkdtempSync(join(tmpdir(), "aviator-"));
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
@@ -75,11 +77,6 @@ try {
   });
   await panel.getByText("Está a chover agora: 16,00 MZN para 30 jogadores. Vai ao chat do jogo.").waitFor();
   await panel.getByText("Vi 1 nas últimas 24 horas, de 16,00 MZN.").waitFor();
-  const light = panel.locator("#light-title");
-  assert.equal(await light.textContent(), "À espera do jogo");
-  await panel.evaluate(() => chrome.storage.local.set({ game: { tabId: -1, url: "", openedAt: Date.now() }, lastRoundAt: Date.now() }));
-  await panel.getByText(/^Analisei 216 oportunidades em 1.205 rondas e nenhuma deu lucro provado\.$/).waitFor();
-  assert.equal(await light.textContent(), "Não entres");
   assert.match(await panel.locator("#rules-text").textContent(), /^(\d+ de 16 regras mandam?|Nenhuma das 16 regras manda) entrar na próxima ronda/);
   await shot("tips-max");
   const easy = await panel.locator("#tip-exit").textContent();
@@ -98,6 +95,19 @@ try {
   await panel.getByText("O placar começa na próxima ronda").waitFor();
   assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
 
+  // From here on the panel speaks for the game page: first the rounds on its screen, then each new one.
+  const play = (values, round = null) =>
+    panel.evaluate((message) => chrome.runtime.sendMessage(message), { type: "history", values: values.toReversed(), at: Date.now(), round });
+  const alerts = () => panel.evaluate(async () => [Object.keys(await chrome.notifications.getAll()), await chrome.action.getBadgeText({})]);
+  await panel.reload();
+  await panel.getByRole("tab", { name: "Palpites", selected: true }).waitFor();
+  await panel.getByText("À espera do jogo").waitFor();
+  await play([1.5, 3, 1.2, 1.9, 5]);
+  await panel.getByText("Não entres", { exact: true }).waitFor();
+  await panel.getByText(/^Analisei 216 oportunidades em 1.210 rondas e nenhuma deu lucro provado\.$/).waitFor();
+  assert.deepEqual(await alerts(), [[], "5"]);
+  await shot("light-red");
+
   // A game with a habit: after 3 blues most flights go past 2x. The light waits for that moment.
   const past2 = (wanted) => {
     let m;
@@ -107,20 +117,19 @@ try {
   };
   const habit = [];
   for (let i = 0; i < 1800; i++) habit.push(past2(next() < (i > 2 && habit.slice(-3).every((m) => m < 2) ? 0.85 : 0.44)));
-  const later = (values, from = 0) => values.map((m, i) => ({ stream: "b", idx: from + i, at: Date.UTC(2100, 0, 1) + (from + i) * 20_000, live: true, m }));
-  await add(later([...habit, 5, 1.5, 1.2, 1.9]));
-  await panel.reload();
-  await panel.getByRole("tab", { name: "Palpites", selected: true }).waitFor();
+  habit.push(5, 1.5, 1.2, 1.9);
+  await play(habit);
   await panel.getByText(/^Podes entrar: sair em \d\.\d\dx$/).waitFor();
+  assert.deepEqual(await alerts(), [["light"], "SIM"]);
   await shot("light-green");
-  await add(later([2.5], 1804));
-  await panel.reload();
+  await play([...habit, 2.5], { at: Date.now() });
   await panel.getByText("Não entres nesta").waitFor();
+  assert.deepEqual(await alerts(), [[], "1810"]);
   await panel.getByRole("tab", { name: "Estudo" }).click();
   await panel.getByText("Há uma oportunidade provada").waitFor();
   assert.deepEqual(errors, []);
   console.log("ok study view", { result });
 } finally {
   await context.close();
-  rmSync(profile, { recursive: true, force: true });
+  for (const folder of [profile, root]) rmSync(folder, { recursive: true, force: true });
 }

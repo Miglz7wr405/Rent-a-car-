@@ -121,9 +121,9 @@ try {
   await panel.getByText(/^Tudo enviado/).waitFor({ timeout: 40_000 });
   await panel.getByRole("heading", { name: "A recolher" }).waitFor();
   if (shots) await panel.screenshot({ path: join(shots, "collecting.png"), fullPage: true });
-  await panel.getByRole("tab", { name: "Palpites" }).click();
   await panel.getByText("Ainda não entres").waitFor();
   await panel.getByText(/^Estou a recolher e a analisar: 1\d\d de 500 rondas\.$/).waitFor();
+  await panel.getByRole("tab", { name: "Palpites" }).click();
   await panel.getByText(/^Vi 2 nas últimas 24 horas, de 8,00 a 16,00 MZN\. Metade esgotou em [1-4] s ou menos\.$/).waitFor();
   await panel.getByRole("tab", { name: "Recolha" }).click();
 
