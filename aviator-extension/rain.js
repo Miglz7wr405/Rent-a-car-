@@ -1,7 +1,8 @@
+import { money } from "./format.js";
+
 const $ = (id) => document.getElementById(id);
 const FRESH = 60_000;
 const DAY = 24 * 60 * 60_000;
-const money = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // The free bets seen in the game's chat over the last day.
 export function showRains(all) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holds, STRATEGIES } from "../lib/ideas.js";
+import { proveRobot, robotProfit, robotScore } from "../lib/robot.js";
 import { challenge, chances, coloursAfter, createTipster, familiar, hourOf, inOrder, luck, nextContext, profit, proveTips, record, sameColours, simulate, study } from "../lib/stats.js";
 
 function random(seed) {
@@ -188,6 +189,47 @@ test("shows what came after the latest colours, as many as there are examples of
   assert.equal(after.blue, 0);
   assert.ok(sameColours(after, coloursAfter(steps, [])) < 0.001);
   assert.ok(sameColours({ blue: 53, purple: 39, pink: 8 }, { blue: 530, purple: 390, pink: 80 }) > 0.99);
+});
+
+test("the robot that calls every flight is no better than luck in a fair game", () => {
+  const next = random(6);
+  const leads = [];
+  let result = 0;
+  for (let night = 0; night < 60; night++) {
+    const { calls } = proveRobot(inOrder(asRounds(Array.from({ length: 1200 }, () => fair(next)))));
+    const { n, hits, expected, spread } = robotScore(calls);
+    assert.ok(n > 880 && n <= 900, `${n} calls`); // silent only when nothing alike was seen often enough
+    leads.push((hits - expected) / spread);
+    result += robotProfit(calls, 5);
+  }
+  const mean = leads.reduce((a, b) => a + b) / leads.length;
+  assert.ok(Math.abs(mean) < 0.5, `on average ${mean} standard deviations from luck`);
+  assert.ok(leads.filter((lead) => lead > 3).length <= 2);
+  assert.ok(result < 0, `won ${result}`);
+});
+
+test("the robot does use a pattern when there is one", () => {
+  const next = random(7);
+  const values = [];
+  for (let i = 0; i < 1200; i++) values.push(values[i - 1] >= 2 && values[i - 1] < 10 && next() < 0.5 ? 5.1 + next() * 4 : fair(next));
+  const { calls, robot } = proveRobot(inOrder(asRounds(values)));
+  const { hits, expected, spread } = robotScore(calls);
+  assert.ok(hits - expected > 3 * spread, `${hits} right, ${expected} by luck`);
+  assert.ok(robotProfit(calls, 5) > 0);
+  const { value, reason } = robot.call(nextContext(inOrder(asRounds([1.5, 3]))));
+  assert.deepEqual([value, reason], [5, "depois de roxo"]);
+});
+
+test("the robot never sees the round it is about, and is right only when the flight goes past the value", () => {
+  const next = random(8);
+  const values = Array.from({ length: 400 }, () => fair(next));
+  const [last, changed] = [1.5, 999].map((m) => proveRobot(inOrder(asRounds([...values, m]))).calls.at(-1));
+  assert.equal(last.value, changed.value);
+  assert.notEqual(last.hit, changed.hit);
+  const said = [[2, 2], [2, 2.01], [1, 1.99], [3, 5]].map(([value, m]) => ({ value, m, hit: value === 1 ? m < 2 : m > value }));
+  assert.deepEqual(robotScore(said).rows.map(({ value, said: times, hits, luck }) => [value, times, hits, luck]), [[1, 1, 1, 0.25], [2, 2, 1, 0.5], [3, 1, 1, 0.25]]);
+  assert.equal(robotProfit(said, 5), 10); // -5 +5, nothing on the call for 1x, +10
+  assert.equal(proveRobot([]).robot.call(null), null);
 });
 
 test("the challenge bets everything, stops at the goal and starts again after a loss", () => {

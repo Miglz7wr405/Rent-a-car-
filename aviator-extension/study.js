@@ -1,7 +1,9 @@
 import { showColours } from "./colours.js";
 import { el } from "./dom.js";
+import { at, money, percent, signed, whole } from "./format.js";
 import { allRounds } from "./lib/db.js";
 import { holds, STRATEGIES } from "./lib/ideas.js";
+import { proveRobot } from "./lib/robot.js";
 import {
   challenge,
   chances,
@@ -21,6 +23,7 @@ import {
   simulate,
   study
 } from "./lib/stats.js";
+import { showRobot } from "./robot.js";
 
 const $ = (id) => document.getElementById(id);
 const EVERY = 5_000;
@@ -28,14 +31,6 @@ const MONEY = ["stake", "bank", "from", "goal"];
 const WANTED = [1, 0.9, 0.8, 0.65, 0.5]; // 1 asks for the surest exit there is
 const RULES = STRATEGIES.filter(({ net }) => net);
 const STRONG = 0.001; // about twenty moments are compared, so an ordinary 5% would raise false hopes
-const whole = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0, useGrouping: "always" });
-const money = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
-const signed = (value, format) => {
-  const text = format.format(Math.abs(value));
-  return /[1-9]/.test(text) ? `${value > 0 ? "+" : "−"}${text}` : text;
-};
-const percent = (share, digits = 1) => `${(share * 100).toFixed(digits).replace(".", ",")}%`;
-const at = (target) => `${target.toFixed(2)}x`;
 
 function showVerdict({ ready, n, tested, promising, passed }) {
   $("verdict").dataset.tone = ready ? (passed.length ? "maybe" : "none") : "early";
@@ -228,6 +223,7 @@ function showTip({ steps, verdict, prefs, choose }) {
 export function createStudy() {
   let steps = [];
   let verdict = study(steps);
+  let proven = proveRobot(steps);
   let counted = -1;
   let readAt = 0;
   let visible = false;
@@ -241,6 +237,7 @@ export function createStudy() {
   };
 
   function render() {
+    showRobot({ ...proven, context: nextContext(steps), stake: prefs.stake });
     const focused = document.activeElement?.closest("#tip-choice");
     showTip({ steps, verdict, prefs, choose: (chance) => savePrefs({ chance }) });
     if (focused) $("tip-choice").querySelector("[aria-checked=true]").focus();
@@ -279,6 +276,7 @@ export function createStudy() {
     counted = latest;
     steps = inOrder(await allRounds());
     verdict = study(steps);
+    proven = proveRobot(steps);
     showVerdict(verdict);
     render();
   }

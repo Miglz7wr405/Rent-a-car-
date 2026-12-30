@@ -22,6 +22,8 @@ try {
   await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html`);
   const shot = (name) => process.argv[2] && panel.screenshot({ path: join(process.argv[2], `${name}.png`), fullPage: true });
 
+  await panel.getByRole("tab", { name: "Palpites" }).click();
+  await panel.getByText("Ainda faltam rondas parecidas para prever esta. O robô começa depois de 300.").waitFor();
   await panel.getByRole("tab", { name: "Estudo" }).click();
   await panel.getByText("Ainda é cedo para concluir").waitFor();
   await shot("study-empty");
@@ -61,6 +63,11 @@ try {
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Palpites" }).click();
   await panel.locator("#tip-exit", { hasText: "Sair em 1.01x" }).waitFor();
+  assert.match(await panel.locator("#robot-call").textContent(), /^(Vai dar 1x|Vai chegar ao (2|3|4|5|10)x)$/);
+  assert.match(await panel.locator("#robot-total").textContent(), /^No total acertou \d+ de 904 \(\d\d,\d%\)\. À sorte, nos mesmos voos, dava \d\d,\d% \(±\d,\d%\)\. Não é melhor do que a sorte\. Com apostas de 5,00 MZN: [−+][\d\s,]+ MZN\.$/);
+  const said = await panel.locator("#robot-rows tr td:nth-child(2)").allTextContents();
+  assert.equal(said.reduce((sum, times) => sum + Number(times), 0), 904); // it had nothing alike to go by once
+  assert.equal(await panel.locator("#robot-last li").count(), 8);
   await panel.getByText(/ certos em 5\. Resultado/).waitFor();
   assert.match(await panel.locator("#tip-text").textContent(), /^9[4-6]% de chance .* É o máximo: \d+ voos caíram em 1\.00x ou 1\.01x/);
   const hour = await panel.locator("#tip-facts").textContent();

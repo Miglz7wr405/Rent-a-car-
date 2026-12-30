@@ -68,7 +68,20 @@
 
     <main id="tips" role="tabpanel" aria-labelledby="tab-tips" hidden>
       <section>
-        <h2>Palpite para a próxima ronda</h2>
+        <h2>O robô diz: próximo voo</h2>
+        <p class="figure" id="robot-call"></p>
+        <p id="robot-text"></p>
+        <p class="note" id="robot-why"></p>
+        <ol class="calls" id="robot-last" aria-label="Últimas previsões do robô, a mais nova primeiro"></ol>
+        <table class="numbers" id="robot-table">
+          <thead><tr><th>Quando disse</th><th>Vezes</th><th>Acertou</th><th>À sorte</th></tr></thead>
+          <tbody id="robot-rows"></tbody>
+        </table>
+        <p class="note" id="robot-total"></p>
+      </section>
+
+      <section>
+        <h2>Palpite pela certeza que queres</h2>
         <p class="note" id="tip-label">Quero acertar em</p>
         <div id="tip-choice" role="radiogroup" aria-labelledby="tip-label"></div>
         <p class="figure" id="tip-exit"></p>
@@ -110,7 +123,7 @@
         <h2>Placar com dinheiro fictício</h2>
         <p id="score-text"></p>
         <p class="note" id="score-all"></p>
-        <ol id="score" aria-label="Últimos palpites"></ol>
+        <ol class="calls" id="score" aria-label="Últimos palpites"></ol>
         <button id="score-reset" type="button">Recomeçar placar</button>
       </section>
 

@@ -4,7 +4,8 @@ Extensão de Chrome que guarda e estuda cada ronda do Aviator que aparece no ecr
 
 - `config.json` (fora do Git) tem a chave do Neon, que só permite inserir: `{ "neon": "postgresql://…" }`. Sem ele, tudo fica só no PC.
 - As ideias testadas e as regras de outros jogadores estão em `lib/ideas.js`.
-- O separador "Palpites" mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
+- No separador "Palpites", o robô (`lib/robot.js`) diz até onde vai o próximo voo: 1x, 2x, 3x, 4x, 5x ou 10x. A tabela dele mostra quantas vezes acertou e quantas acertava à sorte nos mesmos voos.
+- O mesmo separador mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
 - O separador "Estudo" procura padrões nos primeiros 70% das rondas e só acredita nos que continuam a dar lucro nos últimos 30%.
 - Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
 
@@ -41,6 +42,25 @@ Jogado nas 965 rondas depois das primeiras 300, com cada palpite feito só com a
 | 80% | 207 | 2 | −3.278 MZN |
 | 65% | 352 | 6 | −4.602 MZN |
 | 50% | 503 | 22 | −1.191 MZN |
+
+### Dizer até onde vai cada voo
+
+Cada previsão foi feita antes da partida, só com as rondas anteriores e o que o ecrã mostra antes de o avião sair. Certo em "1x" é cair antes de 2x; certo em "3x" é passar de 3x.
+
+| Robô | Acertou | À sorte | Com apostas de 5 MZN |
+|---|---|---|---|
+| Sequência dos últimos 2 resultados | 38,7% | 38,2% | −100 MZN |
+| Sequência dos últimos 3 resultados | 35,7% | 34,8% | −195 MZN |
+| 40 momentos mais parecidos | 33,8% | 34,4% | −335 MZN |
+| O valor que está em falta | 29,9% | 30,3% | −255 MZN |
+| O valor que está a sair mais | 35,4% | 36,5% | −125 MZN |
+| Árvores de decisão | 35,9% | 37,7% | −415 MZN |
+| Floresta aleatória | 34,5% | 37,4% | −475 MZN |
+| Regressão | 38,2% | 39,1% | −275 MZN |
+| Rede neuronal | 32,1% | 35,4% | −385 MZN |
+| O da extensão (965 rondas) | 32,5% | 33,1% | −305 MZN |
+
+Os nove primeiros falaram em 834 rondas. Nenhum é melhor do que a sorte: o mais adiantado tem p = 0,27. Com um padrão escondido de propósito em rondas inventadas (metade dos voos depois de um roxo passa de 5x), o da extensão apanha-o numa noite. Um padrão raro ou fraco pode precisar de várias noites.
 
 ### Regras de outros jogadores na noite 1
 
