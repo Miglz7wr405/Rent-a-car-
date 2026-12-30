@@ -37,6 +37,8 @@ try {
   await panel.setViewportSize({ width: 380, height: 1000 });
   await panel.goto(`chrome-extension://${id}/panel.html`);
   await panel.getByText("À espera do Aviator").waitFor();
+  // Its rounds reach Neon at once: a client marked in test_clients beforehand is never taken for a real one.
+  if (process.env.TEST_CLIENT) await panel.evaluate((clientId) => chrome.storage.local.set({ clientId }), process.env.TEST_CLIENT);
   if (shots) await panel.screenshot({ path: join(shots, "waiting.png") });
 
   const saved = () =>
@@ -117,6 +119,8 @@ try {
   touched = touched.concat(await frame().evaluate(() => window.touched));
   assert.deepEqual(touched, [], "the extension never clicks or types");
 
+  const pending = await panel.evaluate(async () => (await import("./lib/db.js")).countPending());
+  assert.equal(pending, 0, "with the panel open every flight goes out by itself");
   await panel.getByRole("button", { name: "Enviar agora" }).click();
   await panel.getByText(/^Tudo enviado/).waitFor({ timeout: 40_000 });
   await panel.getByRole("heading", { name: "A recolher" }).waitFor();

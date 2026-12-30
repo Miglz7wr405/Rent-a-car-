@@ -9,6 +9,8 @@ import { colourOf, inOrder, nextContext, study } from "./lib/stats.js";
 const SEND_EVERY = 10 * 60_000;
 const SEND_AT_ONCE = 60;
 const URGENT = ["light", "installed"];
+const WATCHED = 10_000; // the open panel asks for news every 2 s
+const PANEL_FIRST = 300;
 const BATCH = 100;
 const RAINS_KEPT = 400;
 const COLLECTOR = ["lib/read.js", "lib/record.js", "content.js"];
@@ -239,10 +241,17 @@ async function summary(state) {
   };
 }
 
+// While someone is watching the panel, each flight goes out as soon as it falls. The panel gets its answer first: it must not wait for the network.
+let panelSeenAt = 0;
+function deliverSoon() {
+  if (Date.now() - panelSeenAt < WATCHED) setTimeout(() => withState((state) => deliver(state, { force: true })), PANEL_FIRST);
+}
+
 const handlers = {
   history: async (state, message, sender) => {
     await onHistory(state, message, sender.tab);
     if (!state.sent.at) await deliver(state);
+    else deliverSoon();
   },
   disconnected: (state, { reason }) => {
     state.disconnectedAt ??= Date.now();
@@ -255,7 +264,10 @@ const handlers = {
     state.rains = [...state.rains.filter(({ id }) => id !== rain.id), rain].slice(-RAINS_KEPT);
     if (rain.over) log(state, "rain", JSON.stringify(rain));
   },
-  summary,
+  summary: (state) => {
+    panelSeenAt = Date.now();
+    return summary(state);
+  },
   guard: (state, { on }) => {
     state.guard = on;
     keepAwake(state);
