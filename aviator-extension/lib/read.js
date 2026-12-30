@@ -63,7 +63,28 @@ globalThis.AviatorRead = (() => {
       .filter(([amount]) => amount !== null);
   }
 
+  const leadingNumber = (text) => parseNumber(/^[\d, ]+(?:\.\d+)?/.exec(clean(text))?.[0]);
+
+  // Free bets dropped in the chat ("Chuva"): what each one is worth, how many are left and how many there were.
+  // The game has two chats, and the newer one repeats pinned messages. Names and photos of the winners are left out on purpose.
+  function readRains(doc) {
+    const read = (selector, facts) =>
+      [...doc.querySelectorAll(selector)].map((node) => ({ node, open: Boolean(node.querySelector("button:enabled")), ...facts(node) }));
+    const rains = [
+      ...read(".chat-message-rain:not(.pinnedPanelMessage *)", (node) => {
+        const [left, total] = clean(node.querySelector(".chat-message-rain-quantity .amount")?.textContent).split("/").map(parseNumber);
+        return { amount: leadingNumber(node.querySelector(".chat-message-rain-description .amount")?.textContent), left, total };
+      }),
+      ...read(".rain-wrapper", (node) => {
+        const places = [...node.querySelectorAll(".claim-block")];
+        const left = places.filter((place) => !place.querySelector(".user")).length;
+        return { amount: leadingNumber(places[0]?.querySelector(".amount")?.textContent), left, total: places.length };
+      })
+    ];
+    return rains.filter(({ amount, left, total }) => amount !== null && left !== null && total > 0);
+  }
+
   const readDisconnect = (doc) => clean(doc.querySelector("app-disconnect-message .alert")?.textContent).slice(0, 200) || null;
 
-  return { parseNumber, parseMultiplier, readHistory, readTable, readTopBets, readDisconnect };
+  return { parseNumber, parseMultiplier, readHistory, readTable, readTopBets, readRains, readDisconnect };
 })();

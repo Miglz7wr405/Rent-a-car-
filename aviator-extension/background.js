@@ -7,6 +7,7 @@ import { colourOf } from "./lib/stats.js";
 const SEND_EVERY = 10 * 60_000;
 const SEND_AT_ONCE = 60;
 const BATCH = 100;
+const RAINS_KEPT = 400;
 const COLLECTOR = ["lib/read.js", "lib/record.js", "content.js"];
 
 const EMPTY = {
@@ -22,6 +23,7 @@ const EMPTY = {
   warned: false,
   sent: { at: null, error: null },
   events: [],
+  rains: [],
   frames: []
 };
 
@@ -173,7 +175,7 @@ async function deliver(state, { force = false } = {}) {
 }
 
 async function summary(state) {
-  const { tally, game, guard, lastRoundAt, lastRound, disconnectedAt, reloads, sent, frames, streams } = state;
+  const { tally, game, guard, lastRoundAt, lastRound, disconnectedAt, reloads, sent, frames, streams, rains } = state;
   return {
     tally,
     guard,
@@ -183,6 +185,7 @@ async function summary(state) {
     reloads,
     sent,
     frames,
+    rains,
     open: Boolean(game),
     recent: (streams[0]?.tail ?? []).slice(-40).reverse(),
     waiting: await countPending(),
@@ -201,6 +204,10 @@ const handlers = {
   },
   frames: (state, { origins }) => {
     state.frames = [...new Set([...state.frames, ...origins])].slice(-20);
+  },
+  rain: (state, { rain }) => {
+    state.rains = [...state.rains.filter(({ id }) => id !== rain.id), rain].slice(-RAINS_KEPT);
+    if (rain.over) log(state, "rain", JSON.stringify(rain));
   },
   summary,
   guard: (state, { on }) => {

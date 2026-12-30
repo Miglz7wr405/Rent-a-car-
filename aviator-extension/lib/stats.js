@@ -13,7 +13,12 @@ const WARM_UP = 300;
 const MINUTE = 60_000;
 const TO_TAKEOFF = 8_700; // from a crash to the next takeoff, measured on the first night
 const PINKS_KEPT = 40; // minutes; no rule looks further back
+const HOUR = 184; // rounds in one hour, measured on the first night
 const LATELY = 100; // rounds that say what a normal crowd or payout is
+
+// The plane leaves just before the value it shows, so an exit set to that very value is lost. The game's rules say so,
+// and the first night agrees: about 44 such exits were expected and none was paid.
+export const pays = (m, exit) => m > exit;
 
 export const colourOf = (m) => (m < 2 ? "blue" : m < 10 ? "purple" : "pink");
 
@@ -87,7 +92,7 @@ function margin(wins, n) {
 export function chances(steps) {
   const n = steps.length;
   return TARGETS.map((target) => {
-    const wins = steps.filter(({ m }) => m >= target).length;
+    const wins = steps.filter(({ m }) => pays(m, target)).length;
     return { target, n, chance: n ? wins / n : 0, margin: n ? margin(wins, n) : 0, needed: 1 / target, average: average(wins, n, target) };
   });
 }
@@ -116,7 +121,7 @@ export function study(steps) {
   const [found, fresh] = [steps.slice(0, cut), steps.slice(cut)].map((part) =>
     CONDITIONS.flatMap(([name, when]) => {
       const results = part.filter(({ before }) => when(before)).map(({ m }) => m);
-      return TARGETS.map((target) => ({ name, target, n: results.length, wins: results.filter((m) => m >= target).length }));
+      return TARGETS.map((target) => ({ name, target, n: results.length, wins: results.filter((m) => pays(m, target)).length }));
     })
   );
   const promising = fresh.filter((_, i) => found[i].n >= MIN_TRAIN && average(found[i].wins, found[i].n, found[i].target) > 0);
@@ -126,7 +131,7 @@ export function study(steps) {
   return { ready: true, n: steps.length, tested, promising: promising.length, passed };
 }
 
-const backFrom = (m, exits) => exits.reduce((sum, exit) => sum + (m >= exit ? exit : 0), 0);
+const backFrom = (m, exits) => exits.reduce((sum, exit) => sum + (pays(m, exit) ? exit : 0), 0);
 
 // How a way of playing did over all the rounds. A round counts as a win when its first exit is reached.
 export function record(steps, { exits, when }) {
@@ -134,7 +139,7 @@ export function record(steps, { exits, when }) {
   const back = played.reduce((sum, { m }) => sum + backFrom(m, exits), 0);
   return {
     n: played.length,
-    wins: played.filter(({ m }) => m >= exits[0]).length,
+    wins: played.filter(({ m }) => pays(m, exits[0])).length,
     average: played.length ? back / played.length - exits.length : 0
   };
 }
@@ -157,7 +162,7 @@ export function simulate(steps, { exits, when, grow = 1 }, { stake, bank }) {
       break;
     }
     bets++;
-    const won = m >= exits[0];
+    const won = pays(m, exits[0]);
     if (won) wins++;
     balance += bet * (backFrom(m, exits) - exits.length);
     bet = won ? stake : bet * grow;
@@ -167,41 +172,37 @@ export function simulate(steps, { exits, when, grow = 1 }, { stake, bank }) {
   return { balance, result: balance - bank, lowest, bets, wins, brokeAt, curve };
 }
 
-// "It gave this, so what usually comes next?" Learns round by round and answers from the most similar past:
-// the same last three colours, or two, or one, or everything when there are too few examples.
+// The tip is the furthest exit that was paid at least `wanted` of the time, over all rounds. Looking only at the rounds
+// that followed the same colours made the promised chance about 4 times less exact on the first night.
 export function createTipster() {
-  const seen = new Map();
-  const keys = (context) => Array.from({ length: (context?.last.length ?? 0) + 1 }, (_, size) => (context?.last ?? []).slice(0, size).join());
-  const alike = (context) => keys(context).reverse().find((key) => !key || seen.get(key)?.length >= ENOUGH_ALIKE);
-
+  const seen = []; // from the highest to the lowest
+  const countAbove = (value) => {
+    let [low, high] = [0, seen.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (seen[middle] > value) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
   return {
-    learn({ m, before }) {
-      for (const key of keys(before)) {
-        if (!seen.has(key)) seen.set(key, []);
-        const list = seen.get(key);
-        let [low, high] = [0, list.length];
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (list[middle] > m) low = middle + 1;
-          else high = middle;
-        }
-        list.splice(low, 0, m);
-      }
-    },
-    // The latest colours, as many as there are enough past examples of.
-    after: (context) => alike(context).split(",").filter(Boolean),
-    // The furthest exit that was reached at least `wanted` of the time in similar moments.
-    tip(context, wanted) {
-      // The surest exit is always the earliest one, so looking at fewer rounds would only add noise.
-      const key = wanted === 1 ? "" : alike(context);
-      const list = seen.get(key) ?? [];
-      const n = list.length;
+    learn: ({ m }) => void seen.splice(countAbove(m), 0, m),
+    tip(wanted) {
+      const n = seen.length;
       if (!n) return null;
-      const target = Math.max(LOWEST, list[Math.ceil(wanted * n) - 1]);
-      const wins = list.filter((m) => m >= target).length;
-      return { target, n, chance: wins / n, margin: margin(wins, n), after: key ? key.split(",") : [] };
+      const target = Math.max(LOWEST, (Math.round(seen[Math.ceil(wanted * n) - 1] * 100) - 1) / 100);
+      const wins = countAbove(target);
+      return { target, n, chance: wins / n, margin: margin(wins, n) };
     }
   };
+}
+
+// What playing the same exit in every round of an hour brings, by the game's own recipe: an exit is paid in
+// 0.97 / (exit + 0.01) of the rounds. `average` is for a stake of 1.
+export function hourOf(exit) {
+  const chance = 0.97 / (exit + 0.01);
+  const enough = Math.floor(HOUR / exit + 1e-9) + 1;
+  return { rounds: HOUR, average: HOUR * (chance * exit - 1), ahead: luck(enough, HOUR, chance) };
 }
 
 // Plays the tips over the collected rounds, each one made only with the rounds before it.
@@ -209,14 +210,22 @@ export function proveTips(steps, wanted) {
   const tipster = createTipster();
   const played = [];
   for (const [i, step] of steps.entries()) {
-    const tip = i >= WARM_UP && step.before ? tipster.tip(step.before, wanted) : null;
-    if (tip) played.push({ m: step.m, at: step.at, live: step.live, target: tip.target, hit: step.m >= tip.target });
+    const tip = i >= WARM_UP && step.before ? tipster.tip(wanted) : null;
+    if (tip) played.push({ m: step.m, at: step.at, live: step.live, target: tip.target, hit: pays(step.m, tip.target) });
     tipster.learn(step);
   }
   return played;
 }
 
 export const profit = (played, stake) => played.reduce((sum, { hit, target }) => sum + (hit ? stake * (target - 1) : -stake), 0);
+
+// The latest colours, as many as there are enough past examples of.
+export function familiar(steps, last = []) {
+  const examples = (size) => steps.filter(({ before }) => before && last.slice(0, size).every((colour, i) => before.last[i] === colour)).length;
+  let size = last.length;
+  while (size && examples(size) < ENOUGH_ALIKE) size--;
+  return last.slice(0, size);
+}
 
 export function coloursAfter(steps, after) {
   const tally = { blue: 0, purple: 0, pink: 0 };
@@ -241,7 +250,7 @@ export function challenge(played, start, goal) {
     if (!games.tips) games.put += start;
     games.tips++;
     const exit = Math.min(target, Math.ceil((goal / games.balance) * 100 - 1e-9) / 100);
-    games.balance = m >= exit ? Math.round(games.balance * exit * 100) / 100 : 0;
+    games.balance = pays(m, exit) ? Math.round(games.balance * exit * 100) / 100 : 0;
     if (games.balance && games.balance < goal) continue;
     if (games.balance) games.won++;
     else games.lost++;

@@ -84,11 +84,15 @@ try {
   await wait(4_000);
   const roomB = await truth();
   await leave();
-  await open("room=a");
+  await open("room=a&rain=1");
   await wait(5_000);
   await frame().evaluate(() => (window.halt = true));
   await wait(4_000);
   const roomA = await truth();
+
+  const { rains } = await panel.evaluate(() => chrome.storage.local.get("rains"));
+  assert.deepEqual(rains.map(({ amount, total, left, over }) => [amount, total, left, over]), [[16, 30, 0, true], [8, 3, 0, true]], "both chats are read, old rains are not");
+  assert.ok(rains.every(({ secs }) => secs > 0.5 && secs < 4), JSON.stringify(rains));
 
   const { clientId, rounds } = await saved();
   const streams = Map.groupBy(rounds, (r) => r.stream);
@@ -117,6 +121,9 @@ try {
   await panel.getByText(/^Tudo enviado/).waitFor({ timeout: 40_000 });
   await panel.getByText("A recolher").waitFor();
   if (shots) await panel.screenshot({ path: join(shots, "collecting.png"), fullPage: true });
+  await panel.getByRole("tab", { name: "Palpites" }).click();
+  await panel.getByText(/^Vi 2 nas últimas 24 horas, de 8,00 a 16,00 MZN\. Metade esgotou em [1-4] s ou menos\.$/).waitFor();
+  await panel.getByRole("tab", { name: "Recolha" }).click();
 
   await frame().evaluate(() => window.disconnect());
   await panel.getByText("O jogo desligou").waitFor({ timeout: 10_000 });

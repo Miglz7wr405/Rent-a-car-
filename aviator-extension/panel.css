@@ -151,7 +151,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #tip-choice button { padding: 7px 4px; }
 #tip-choice [aria-checked="true"] { border-color: var(--ink); background: #2a2f39; font-weight: 700; }
 #tip-text { margin: 6px 0 14px; }
-.clue { margin-top: 12px; padding: 9px 11px; border-left: 3px solid #d28e05; background: #1b1e25; border-radius: 4px; color: var(--ink); }
+.clue { margin: 12px 0; padding: 9px 11px; border-left: 3px solid #d28e05; background: #1b1e25; border-radius: 4px; color: var(--ink); }
 
 #score { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 5px; }
 #score li { background: #1b1e25; border-radius: 4px; padding: 3px 7px; font-size: 12.5px; font-variant-numeric: tabular-nums; }

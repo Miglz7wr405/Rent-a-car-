@@ -2,8 +2,8 @@
   if (globalThis.__aviatorCollector) return;
   globalThis.__aviatorCollector = true;
 
-  const { readHistory, readTable, readTopBets, readDisconnect } = globalThis.AviatorRead;
-  const { createRecorder, summarize } = globalThis.AviatorRecord;
+  const { readHistory, readTable, readTopBets, readRains, readDisconnect } = globalThis.AviatorRead;
+  const { createRecorder, createRainWatcher, summarize } = globalThis.AviatorRecord;
 
   const CHECK_EVERY = 200;
   const SETTLE = 1200; // the last cash-outs reach the screen just after the crash
@@ -12,6 +12,7 @@
 
   const guess = !location.hostname.endsWith("888bets.co.mz");
   const recorder = createRecorder();
+  const watchRains = createRainWatcher((rain) => send({ type: "rain", rain }));
   const outbox = [];
   let sending = false;
   let watching = false;
@@ -58,6 +59,7 @@
     clearTimeout(trailing);
     trailing = null;
     const at = (lastCheck = Date.now());
+    watchRains(readRains(document), at);
     const values = readHistory(document, { guess });
     if (values.length < MIN_HISTORY) return false;
 

@@ -7,10 +7,13 @@ import {
   chances,
   coloursAfter,
   createTipster,
+  familiar,
+  hourOf,
   inOrder,
   LOWEST,
   MIN_ROUNDS,
   nextContext,
+  pays,
   profit,
   proveTips,
   record,
@@ -151,19 +154,21 @@ function showTip({ steps, verdict, prefs, choose }) {
   const context = nextContext(steps);
   const tipster = createTipster();
   steps.forEach(tipster.learn);
-  const tip = tipster.tip(context, wanted);
+  const tip = tipster.tip(wanted);
   $("tip-exit").textContent = tip ? `Sair em ${at(tip.target)}` : "–";
-  const moment = tip?.after.length ? `vezes em que tinha acabado de dar ${tip.after.map((c) => NAMES[c]).join(", antes ")}` : "rondas";
-  const early = steps.filter(({ m }) => m < LOWEST).length;
-  const limit = wanted === 1 && early ? ` É o máximo: ${whole.format(early)} voos caíram em 1.00x, antes de dar para sair.` : "";
+  const early = steps.filter(({ m }) => !pays(m, LOWEST)).length;
+  const limit = wanted === 1 && early ? ` É o máximo: ${whole.format(early)} voos caíram em 1.00x ou 1.01x, antes de dar para sair.` : "";
+  const hour = tip && hourOf(tip.target);
   $("tip-text").textContent = tip
-    ? `${percent(tip.chance, 0)} de chance (±${percent(tip.margin, 0)}), medida em ${whole.format(tip.n)} ${moment}.${limit}`
+    ? `${percent(tip.chance, 0)} de chance (±${percent(tip.margin, 0)}), medida em ${whole.format(tip.n)} rondas.${limit}`
     : "Ainda não há rondas para medir.";
   const facts = tip
     ? [
         ["Se acertar, ganhas", `${money.format(stake * (tip.target - 1))} MZN`],
         ["Se falhar, perdes", `${money.format(stake)} MZN`],
-        ["Tinha de acertar, para empatar", percent(1 / tip.target)]
+        ["Tinha de acertar, para empatar", percent(1 / tip.target)],
+        [`1 hora assim (${hour.rounds} rondas), em média`, `${signed(hour.average * stake, money)} MZN`],
+        ["Chance de acabar essa hora a ganhar", percent(hour.ahead)]
       ]
     : [];
   $("tip-facts").replaceChildren(...facts.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })]));
@@ -179,7 +184,7 @@ function showTip({ steps, verdict, prefs, choose }) {
     : `Estudo em tempo real: ${whole.format(verdict.n)} de ${MIN_ROUNDS} rondas para começar.`;
   showRules(steps, context, stake);
 
-  const after = tipster.after(context);
+  const after = familiar(steps, context?.last);
   const all = coloursAfter(steps, []);
   const next = coloursAfter(steps, after);
   $("tip-last").replaceChildren(...after.map((colour) => el("li", { className: colour, text: NAMES[colour] })));

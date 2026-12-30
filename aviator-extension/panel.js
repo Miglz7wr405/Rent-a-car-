@@ -3,6 +3,7 @@ import { allRounds } from "./lib/db.js";
 import { QUIET } from "./lib/guard.js";
 import { colourOf } from "./lib/stats.js";
 import { showColours } from "./colours.js";
+import { showRains } from "./rain.js";
 import { createStudy } from "./study.js";
 
 const $ = (id) => document.getElementById(id);
@@ -88,6 +89,7 @@ function show(data) {
 
   showAllow(data);
   showLast(data.lastRound);
+  showRains(data.rains);
   $("recent-box").hidden = !data.recent.length;
   $("recent").replaceChildren(...data.recent.map((m) => el("li", { className: colourOf(m), text: `${decimals(m)}x` })));
   $("guard").checked = data.guard;
@@ -149,5 +151,5 @@ $("export").onclick = async () => {
 
 refresh();
 setInterval(refresh, 2000);
-// A tip is only useful while betting is still open, so a new round shows at once.
-chrome.storage.onChanged.addListener(({ lastRoundAt }) => lastRoundAt && refresh());
+// A tip is only useful while betting is still open, and a rain lasts seconds, so both show at once.
+chrome.storage.onChanged.addListener(({ lastRoundAt, rains }) => (lastRoundAt || rains) && refresh());

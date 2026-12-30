@@ -7,7 +7,7 @@ import { mergeSnapshot, newRounds } from "../lib/merge.js";
 import { endpointFor } from "../lib/neon.js";
 
 const { parseMultiplier, parseNumber } = globalThis.AviatorRead;
-const { createRecorder, summarize } = globalThis.AviatorRecord;
+const { createRainWatcher, createRecorder, summarize } = globalThis.AviatorRecord;
 const minutes = (n) => n * 60_000;
 
 test("reads multipliers exactly as the game writes them", () => {
@@ -55,6 +55,26 @@ test("another room gets its own stream, and coming back continues the first", ()
   assert.equal(back.streamId, a.streamId);
   assert.equal(back.firstIndex, 60);
   assert.deepEqual(back.added, [44]);
+});
+
+test("times each rain of free bets and reports it once when it starts and once when it ends", () => {
+  const told = [];
+  const watch = createRainWatcher((rain) => told.push(rain));
+  const [a, b, empty, cancelled] = Array.from({ length: 4 }, () => ({ isConnected: true }));
+  const seen = (node, left, amount = 16, open = left > 0) => ({ node, amount, open, left, total: 30 });
+  const old = [seen(empty, 0), seen(cancelled, 7, 16, false)];
+  watch([...old, seen(a, 30)], 1000);
+  watch([...old, seen(a, 12), seen(b, 28, 50)], 2500);
+  watch([...old, seen(a, 0), seen(b, 5, 50, false)], 5200); // no button any more: this player already took a place
+  watch([...old, seen(a, 0)], 5400);
+  b.isConnected = false; // scrolled out of the chat before it was empty
+  watch([...old, seen(a, 0)], 5600);
+  assert.deepEqual(told.map(({ at, amount, from, left, secs, over }) => [at, amount, from, left, secs, over]), [
+    [1000, 16, 30, 30, null, false],
+    [2500, 50, 28, 28, null, false],
+    [1000, 16, 30, 0, 4.2, true],
+    [2500, 50, 28, 5, null, true]
+  ]);
 });
 
 test("records a round from opening to crash and keeps late cash-outs", () => {

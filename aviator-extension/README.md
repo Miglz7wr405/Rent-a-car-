@@ -4,16 +4,26 @@ Extensão de Chrome que guarda e estuda cada ronda do Aviator que aparece no ecr
 
 - `config.json` (fora do Git) tem a chave do Neon, que só permite inserir: `{ "neon": "postgresql://…" }`. Sem ele, tudo fica só no PC.
 - As ideias testadas e as regras de outros jogadores estão em `lib/ideas.js`.
+- O separador "Palpites" mede cada palpite em todas as rondas e diz o que uma hora assim dá em média. Também conta as chuvas (apostas grátis) que caem no chat aberto.
 - O separador "Estudo" procura padrões nos primeiros 70% das rondas e só acredita nos que continuam a dar lucro nos últimos 30%.
 - Testes: `node --test test/unit.test.js test/stats.test.js`, `node test/study.js` e `node test/e2e.js` (abre a extensão no Chromium com um jogo falso; se houver `config.json`, envia rondas de teste para o Neon).
+
+## Como o jogo decide
+
+- Cada resultado sai de quatro chaves: a do operador, cuja impressão digital aparece antes da ronda, e as dos três primeiros jogadores a apostar. Cada sala tem os seus resultados.
+- Fórmula reconstruída pela comunidade, que a Spribe não publica: `max(1, floor(97 · 2^52 / (2^52 − h)) / 100)`, em que `h` são os primeiros 13 símbolos do SHA-512 das chaves.
+- O avião cai logo antes do valor mostrado: uma saída igual ao valor da queda perde. Por isso uma saída em x é paga em 0,97 / (x + 0,01) das rondas: 95,1% em 1.01x, 48,3% em 2x, 9,7% em 10x.
+- Uma hora são 184 rondas. Apostar 5 MZN em cada uma perde em média 28 a 36 MZN, e a hora acaba a ganhar 0,1% das vezes em 1.01x, 29% em 2x e 42% em 10x.
+
+Até à versão 1.5, uma saída igual ao valor da queda contava como ganha. As contas abaixo já têm a regra certa.
 
 ## Noite 1 (29/30 de dezembro de 2026, 1.265 rondas)
 
 - Os resultados batem com um retorno de 97% e rondas independentes. Nenhuma das 216 ideias passou.
 - Nada do que se vê antes da partida (apostas, jogadores, pausa, ronda anterior) tem ligação com o resultado.
-- Não há palpite de 98% ou 99%: 53 rondas (4,2%) caíram em 1.00x. Sair em 1.01x acertou 95,8% das vezes e precisava de 99,0% para empatar.
-- Procurei momentos mais seguros com 20.100 regras. As 326 que davam 98% ou mais nos primeiros 70% das rondas deram em média 96,6% nos últimos 30%, abaixo de todas as rondas dessa parte (97,3%).
-- Uma pista fraca: quanto mais cedo sai a primeira pessoa, mais longe o voo tende a ir (rho −0,10 com o que falta do voo). Não deu lucro nos últimos 30%.
+- Não há palpite de 98% ou 99%: 62 rondas (4,9%) caíram em 1.00x ou 1.01x. Sair em 1.01x acertou 95,1% das vezes, precisava de 99,0% para empatar e perdeu 250 MZN com apostas de 5 MZN.
+- Procurei momentos mais seguros com 20.100 regras. As 175 que davam 98% ou mais nos primeiros 70% das rondas deram em média 96,5% nos últimos 30%, abaixo de todas as rondas dessa parte (96,8%).
+- Uma pista fraca: quanto mais cedo sai a primeira pessoa, mais longe o voo tende a ir (rho −0,10 com o que falta do voo). Não deu lucro nos últimos 30%. A ligação só aparece nos voos que caem entre 1.2x e 1.5x (nos de 1.5x para cima: rho −0,03, p = 0,34).
 
 Regra fixada antes da noite 2, para não escolher depois de ver os dados:
 
@@ -26,14 +36,15 @@ Jogado nas 965 rondas depois das primeiras 300, com cada palpite feito só com a
 
 | Quero acertar em | Jogos | Chegaram a 400 | Resultado |
 |---|---|---|---|
-| 90% | 106 | 3 | −902 MZN |
-| 80% | 214 | 4 | −2.629 MZN |
-| 65% | 358 | 13 | −1.929 MZN |
-| 50% | 504 | 24 | −430 MZN |
+| Máximo | 50 | 0 | −977 MZN |
+| 90% | 106 | 1 | −1.689 MZN |
+| 80% | 207 | 2 | −3.278 MZN |
+| 65% | 352 | 6 | −4.602 MZN |
+| 50% | 503 | 22 | −1.191 MZN |
 
 ### Regras de outros jogadores na noite 1
 
-Apostas de 5 MZN, como a extensão as mede. Nenhuma foge ao acaso: a única que acabou acima de zero teve 43 apostas (p = 0,16).
+Apostas de 5 MZN, como a extensão as mede. Nenhuma foge ao acaso: a única que acabou acima de zero teve 43 apostas, e o acaso dá isso ou melhor uma vez em cinco. Em 2 milhões de rondas sorteadas com a fórmula acima, todas perdem entre 2 e 4 MZN por cada 100 apostados, o mesmo que apostar às cegas.
 
 | Regra | Apostas | Acertou | Resultado |
 |---|---|---|---|
@@ -54,6 +65,6 @@ Apostas de 5 MZN, como a extensão as mede. Nenhuma foge ao acaso: a única que 
 | 10x, das 2h às 4h da manhã | 375 | 7,7% | −425 MZN |
 | 10x, com pouca gente a jogar | 356 | 8,4% | −280 MZN |
 
-Dobrar depois de perder (saída em 2x) gastou 500 MZN em 158 apostas e 5.000 MZN em 336. Triplicar gastou os mesmos 5.000 em 406.
+Dobrar depois de perder (saída em 2x) gastou 500 MZN em 158 apostas e 5.000 MZN em 336. Triplicar gastou os 500 em 290 e os 5.000 em 406.
 
 Fontes, das quais só foi possível ler excertos: [Mentoria](https://pt.scribd.com/document/730327494/Mentoria-240501-210507), [Pink theories](https://www.scribd.com/document/832193531/AVIATOR-ALL-LESSON-PINK-THEORIES-BOOCK), [Pink knowledge](https://www.scribd.com/document/949120956/aviator-pink-knowledge-sir-timoth), [Análise gráfica](https://pt.slideshare.net/slideshow/813598969-analise-grafica-no-aviator-pdf/285831748), [calculadora da vela rosa](https://jploseraviator.lovable.app/), [vídeo dos 3 a 5 minutos](https://www.youtube.com/watch?v=NPqvQueRSmk), [vídeo dos minutos pares](https://www.youtube.com/watch?v=ZLt_VGCvIYo), [Executive Digest](https://executivedigest.sapo.pt/aviator-melhores-estrategias-e-horarios-para-jogar/) e [guia da Premier Bet](https://www.academiadasapostasmz.com/blog/2023/07/aviator-premier-bet).

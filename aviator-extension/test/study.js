@@ -32,7 +32,7 @@ try {
     const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     const rounds = Array.from({ length: 1200 }, (_, idx) => ({ stream: "a", idx, at: idx * 20_000, live: true, m: Math.max(1, Math.floor(97 / (1 - next())) / 100) }));
     await markSent(rounds);
-    return rounds.filter(({ m }) => m >= 2).length;
+    return rounds.filter(({ m }) => m > 2).length;
   });
   await panel.getByRole("tab", { name: "Recolha" }).click();
   await panel.getByRole("tab", { name: "Estudo" }).click();
@@ -62,7 +62,16 @@ try {
   await panel.getByRole("tab", { name: "Palpites" }).click();
   await panel.locator("#tip-exit", { hasText: "Sair em 1.01x" }).waitFor();
   await panel.getByText(/ certos em 5\. Resultado/).waitFor();
-  assert.match(await panel.locator("#tip-text").textContent(), /^9[5-7]% de chance .* É o máximo: \d+ voos caíram em 1\.00x/);
+  assert.match(await panel.locator("#tip-text").textContent(), /^9[4-6]% de chance .* É o máximo: \d+ voos caíram em 1\.00x ou 1\.01x/);
+  const hour = await panel.locator("#tip-facts").textContent();
+  assert.match(hour, /1 hora assim \(184 rondas\), em média−3[5-7],\d\d MZNChance de acabar essa hora a ganhar0,1%/);
+  await panel.getByText("Ainda não vi nenhuma nas últimas 24 horas.").waitFor();
+  await panel.evaluate(() => {
+    const rain = { amount: 16, total: 30, from: 30, left: 30, secs: null, over: false };
+    return chrome.storage.local.set({ rains: [{ ...rain, id: "old", at: Date.now() - 25 * 3_600_000 }, { ...rain, id: "new", at: Date.now() }] });
+  });
+  await panel.getByText("Está a chover agora: 16,00 MZN para 30 jogadores. Vai ao chat do jogo.").waitFor();
+  await panel.getByText("Vi 1 nas últimas 24 horas, de 16,00 MZN.").waitFor();
   assert.match(await panel.locator("#tip-study").textContent(), /^Estudo em tempo real: 216 ideias testadas em 1.205 rondas/);
   assert.match(await panel.locator("#rules-text").textContent(), /^(\d+ de 16 regras mandam?|Nenhuma das 16 regras manda) entrar na próxima ronda/);
   await shot("tips-max");

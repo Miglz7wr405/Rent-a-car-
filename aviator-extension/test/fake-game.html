@@ -87,6 +87,37 @@
         }
       }
 
+      // Rain of free bets, with the markup of the two chats the real client has.
+      const claimed = (n, i) => i < n;
+      async function rain() {
+        const chat = document.body.appendChild(document.createElement("app-chat-widget"));
+        const add = (html) => {
+          const node = document.createElement("div");
+          node.innerHTML = html;
+          return chat.appendChild(node);
+        };
+        const fresh = (left, total, button = `<button class="btn claim-btn">Reclamar</button>`) => `<app-chat-message-rain><div class="chat-message-rain"><app-chat-message-header class="chat-message-rain-header"><div class="chat-message-header"><span class="chat-message-header-username">888bets</span><span class="chat-message-header-date"> 19:04:11 </span></div></app-chat-message-header><div class="chat-message-rain-wrapper"><div><div class="chat-message-rain-description"><img class="rain-icon" alt="Rain icon" /><span>Chuva</span><img class="coin-icon" alt="Coin icon" /><span class="amount"> 16.00 MZN </span></div><div class="chat-message-rain-quantity"><span>Quantidade:</span><span class="amount">${left} / ${total}</span></div></div><app-chat-message-claim>${button}</app-chat-message-claim></div><div class="chat-message-rain-footer"><span class="total">Total:</span><span class="amount">480 MZN</span></div></div></app-chat-message-rain>`;
+        const old = (n) => `<app-chat-rain><div class="rain-wrapper"><div class="body"><div class="claim-wrapper">${[0, 1, 2].map((i) => `<div class="claim-block"><div class="amount mr-2 px-2"><span> 8.00 MZN </span></div>${claimed(n, i) ? `<div class="user"><div class="username">2***7</div></div>` : `<button class="btn btn-claim">Receber</button>`}</div>`).join("")}</div></div></div></app-chat-rain>`;
+        const over = `<div class="claim-message"><span>Expirado</span></div>`;
+        add(fresh("00", 20, over));
+        add(fresh("06", 20, over));
+        const node = add(fresh(30, 30));
+        add(`<div class="user-message-wrapper pinnedPanelMessage">${fresh(30, 30)}</div>`);
+        const quantity = node.querySelector(".chat-message-rain-quantity .amount");
+        for (const left of ["24", "11", "03", "00"]) {
+          await wait(400);
+          quantity.textContent = `${left} / 30`;
+        }
+        const block = add(old(0));
+        for (const n of [1, 2, 3]) {
+          await wait(300);
+          const next = document.createElement("div");
+          next.innerHTML = old(n);
+          block.querySelector(".claim-wrapper").innerHTML = next.querySelector(".claim-wrapper").innerHTML;
+        }
+      }
+      if (params.has("rain")) setTimeout(rain, 1500);
+
       window.disconnect = () => {
         window.halt = true;
         document.body.innerHTML = `<app-disconnect-message><div class="wrapper"><div class="disconn-icon"></div><div class="alert"><span class="text">Foi desligado. Verifique a ligação e atualize o seu browser.</span></div></div></app-disconnect-message>`;

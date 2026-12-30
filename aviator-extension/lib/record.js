@@ -1,6 +1,7 @@
 // Follows one round from the moment betting opens until the crash.
 globalThis.AviatorRecord = (() => {
   const SAMPLE_EVERY = 400;
+  const RAIN_ENDS = 10 * 60_000;
 
   function createRecorder() {
     let round = null;
@@ -53,5 +54,35 @@ globalThis.AviatorRecord = (() => {
     };
   }
 
-  return { createRecorder, summarize };
+  // Follows each rain of free bets from its first sight until the last one is taken. Reports it at both moments.
+  function createRainWatcher(report) {
+    const falling = new Map();
+    const over = new WeakSet();
+
+    function finish(node, rain) {
+      falling.delete(node);
+      over.add(node);
+      report({ ...rain, over: true });
+    }
+
+    return function watch(rains, at) {
+      for (const { node, amount, open, left, total } of rains) {
+        if (over.has(node)) continue;
+        const rain = falling.get(node);
+        if (rain) {
+          rain.left = left;
+          if (!left) finish(node, { ...rain, secs: (at - rain.at) / 1000 });
+        } else if (left && (open || left === total)) {
+          const fresh = { id: `${at}-${amount}-${total}`, at, amount, total, from: left, left, secs: null, over: false };
+          falling.set(node, fresh);
+          report({ ...fresh });
+        } else {
+          over.add(node); // one from before, already empty or cancelled when the chat was opened
+        }
+      }
+      for (const [node, rain] of falling) if (!node.isConnected || at - rain.at > RAIN_ENDS) finish(node, rain);
+    };
+  }
+
+  return { createRecorder, createRainWatcher, summarize };
 })();
